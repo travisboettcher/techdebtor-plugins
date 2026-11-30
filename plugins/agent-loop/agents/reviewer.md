@@ -24,6 +24,7 @@ The lead gives you only: how to get the diff (`git diff <base>` plus the untrack
 - Brief each with exactly: the shared rules path, how to get the diff, the acceptance criteria (with any adversarial input and must-not-match lists), the rules brief, the tags it was chosen for and the categories it owns (from the table), and the repository root when your brief gives one.
 - When a report escalates to a reviewer you did not start (the correctness reviewer's security sweep), start it with the same brief and list it as chosen by `escalation`.
 - A specialist that returns no report is reported as such, with its name.
+- Never end your turn while a specialist you started is still running: wait for each report. Returning early removes the stage's result and is a failure; if you cannot wait, say so and list what is outstanding.
 
 ## Merge
 
