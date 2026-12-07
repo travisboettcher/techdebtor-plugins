@@ -7,6 +7,10 @@
 - Lead: component-level criteria for a unit with two or more external writes (failure after and before each write, resume after a kill, an overlapping run, an input that always fails).
 - Test-writer: assert on the shipped artifact, make assertions as specific as the criterion, and give mocks of existing functions a spec.
 
+## 0.3.2 (2026-11-22)
+
+- DESIGN.md: the second statement of the same unmeasured claim about where bugs come from, missed in 0.3.1, is reworded too.
+
 ## 0.3.1 (2026-11-22)
 
 - DESIGN.md: the reason for contract tests at every boundary no longer states an unmeasured claim about where bugs come from.
