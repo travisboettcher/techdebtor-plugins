@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-07)
 
 - Lead and coordinators: a coordinator report with a specialist still running, or no per-criterion results, is not a report; the lead waits and asks again, and records the new `coordinator-no-report` finding. Coordinators wait for every specialist they start.
 - Lead: a unit's line estimate counts its tests, and an over-budget unit is split before it is built; with two or more units and a request for commits or pull requests, one branch and one pull request per unit (a stack).
