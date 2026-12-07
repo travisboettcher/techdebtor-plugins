@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2026-12-07)
+
+- Lead and coordinators: a coordinator report with a specialist still running, or no per-criterion results, is not a report; the lead waits and asks again, and records the new `coordinator-no-report` finding. Coordinators wait for every specialist they start.
+- Lead: a unit's line estimate counts its tests, and an over-budget unit is split before it is built; with two or more units and a request for commits or pull requests, one branch and one pull request per unit (a stack).
+- Lead: component-level criteria for a unit with two or more external writes (failure after and before each write, resume after a kill, an overlapping run, an input that always fails).
+- Test-writer: assert on the shipped artifact, make assertions as specific as the criterion, and give mocks of existing functions a spec.
+
 ## 0.3.2 (2026-11-22)
 
 - DESIGN.md: the second statement of the same unmeasured claim about where bugs come from, missed in 0.3.1, is reworded too.
