@@ -1,7 +1,9 @@
 # Terms Vale.Spelling accepts and Vale.Terms keeps consistent. One regular expression per line.
 Atheris
 autouse
+buf
 Buildkite
+bundlesize
 [Cc]onftest
 Checkstyle
 Clippy
@@ -34,11 +36,13 @@ mypy
 (?i)nyc
 phpstan
 [Pp]reflights?
+promtool
 proptest
 proselint
 Pylint
 pyright
 rantly
+Redocly
 RESTler
 Schemathesis
 Semgrep
@@ -48,6 +52,7 @@ Stryker
 Taskfile
 techdebtor
 Testcontainers
+Tracetest
 tsc
 tsconfig
 [Uu]ncategorised

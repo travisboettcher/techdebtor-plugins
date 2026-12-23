@@ -154,6 +154,20 @@ CHECK_KEYWORDS = {
     ],
     "generated_check": ["--exit-code", "git diff --quiet", "git status --porcelain"],
     "pre_commit": ["pre-commit", "prek", "lefthook", "lint-staged"],
+    "schema_lint": [
+        "spectral lint", "spectral-cli", "spectral-action", "openapi-lint", "redocly lint", "redocly/cli lint",
+        "vacuum lint", "buf lint", "asyncapi validate", "openapi-spec-validator", "graphql-schema-linter",
+    ],
+    "accessibility": ["pa11y", "pa11y-ci", "axe-core", "axe-cli", "lhci", "lighthouse-ci"],
+    "performance": [
+        "size-limit", "bundlesize", "bundlewatch", "lhci", "lighthouse-ci", "k6 run", "run-k6-action", "gatling",
+        "locust", "artillery run", "jmeter", "codspeed", "github-action-benchmark",
+    ],
+    "dast": [
+        "zap-baseline", "zap-full-scan", "zap-api-scan", "zaproxy", "nuclei", "nuclei-action", "hawk scan",
+        "hawkscan-action", "dastardly",
+    ],
+    "observability": ["tracetest", "promtool check", "promtool test", "weaver registry"],
     "flow_metrics": ["dora", "four-keys", "fourkeys", "swarmia", "linearb", "sleuth"],
 }
 
@@ -173,7 +187,8 @@ NAME_KINDS = {
     "typecheck": "types", "types": "types", "mypy": "types", "tsc": "types", "coverage": "coverage",
     "cov": "coverage", "mutate": "mutation", "mutation": "mutation", "mutants": "mutation", "fuzz": "fuzz",
     "e2e": "e2e", "smoke": "smoke", "build": "build", "fmt": "format", "format": "format",
-    "audit": "dependency_scan",
+    "audit": "dependency_scan", "a11y": "accessibility", "accessibility": "accessibility", "perf": "performance",
+    "dast": "dast",
 }
 
 ECHO = frozenset({"echo", "printf", "print", "log"})
@@ -464,6 +479,13 @@ FILE_TOOLS = [
     ("nox", "tests", ["noxfile.py"]),
     ("playwright", "e2e", ["playwright.config.*"]),
     ("cypress", "e2e", ["cypress.config.*", "cypress.json"]),
+    ("spectral", "schema_lint", [".spectral.yml", ".spectral.yaml", ".spectral.json", ".spectral.js"]),
+    ("redocly", "schema_lint", ["redocly.yaml", "redocly.yml", ".redocly.yaml"]),
+    ("pa11y", "accessibility", [".pa11yci", ".pa11yci.*"]),
+    ("lighthouse-ci", "accessibility", ["lighthouserc.*", ".lighthouserc.*"]),
+    ("lighthouse-ci", "performance", ["lighthouserc.*", ".lighthouserc.*"]),
+    ("size-limit", "performance", [".size-limit.*"]),
+    ("stackhawk", "dast", ["stackhawk.yml", "stackhawk.yaml"]),
 ]
 
 MANIFEST_NAMES = frozenset({
@@ -562,6 +584,26 @@ CONTENT_MARKERS = [
     ("dredd", "contract", _lit("dredd"), None),
     ("playwright", "e2e", _lit("playwright") + "|" + re.escape("@playwright/test"), None),
     ("cypress", "e2e", _lit("cypress"), None),
+    ("spectral", "schema_lint", re.escape("@stoplight/spectral"), None),
+    ("redocly", "schema_lint", re.escape("@redocly/cli"), None),
+    ("graphql-eslint", "schema_lint", re.escape("@graphql-eslint/"), None),
+    ("openapi-spec-validator", "schema_lint", _lit("openapi-spec-validator"), None),
+    ("eslint-plugin-jsx-a11y", "accessibility", _lit("eslint-plugin-jsx-a11y"), None),
+    ("eslint-plugin-vuejs-accessibility", "accessibility", _lit("eslint-plugin-vuejs-accessibility"), None),
+    ("jest-axe", "accessibility", _lit("jest-axe"), None),
+    ("vitest-axe", "accessibility", _lit("vitest-axe"), None),
+    ("axe-core", "accessibility", re.escape("@axe-core/") + "|" + _lit("axe-core"), None),
+    ("pa11y", "accessibility", _lit("pa11y") + "|" + _lit("pa11y-ci"), None),
+    ("lighthouse-ci", "accessibility", re.escape("@lhci/cli"), None),
+    ("lighthouse-ci", "performance", re.escape("@lhci/cli"), None),
+    ("size-limit", "performance", _lit("size-limit"), None),
+    ("bundlesize", "performance", _lit("bundlesize"), None),
+    ("bundlewatch", "performance", _lit("bundlewatch"), None),
+    ("locust", "performance", _lit("locust"), None),
+    ("gatling", "performance", _lit("gatling"), None),
+    ("pytest-benchmark", "performance", _lit("pytest-benchmark"), None),
+    # A tracing library is weak evidence: it shows signals are emitted, not that a check covers them.
+    ("opentelemetry", "observability", re.escape("opentelemetry"), None),
 ]
 _CONTENT_MARKERS = [(t, k, re.compile(rx), globs) for t, k, rx, globs in CONTENT_MARKERS]
 
