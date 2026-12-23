@@ -27,9 +27,9 @@ A repository **supports step N** when every gate below N is met with evidence. T
 | Gate | Met when the evidence shows | Layers |
 |---|---|---|
 | 0 → 1: one agent can work safely | An agent can set up, build and run the tests from documented commands; no secrets in the tree; agent permissions are configured or the defaults are acceptable. | dev environment, context, secret scan, agent configuration |
-| 1 → 2: a self-check loop you trust, plus automated review | Tests, type checks and lint exist, run in CI on every pull request and block merge; the suite time is known and short enough to run per change; no flakiness seen; an automated review step exists (a review bot or AI review in CI, or a review agent or skill the team uses). | tests, types, coverage, agent configuration |
-| 2 → 3: agents pull their own context; review is fast | Context is accurate and complete enough to act on (CLAUDE.md with commands, architecture and conventions); each worktree gets a reproducible environment; generated files are marked and staleness is caught in CI; test validity is measured (mutation), and unit and integration coverage are reported separately; static security runs in CI; project verify-* checks or hooks exist; CI is fast enough for small PRs (path filters, fan-in). | context, dev environment, codegen, mutation, coverage, unit/integration split, static security, agent configuration |
-| 3 → 4: automation scaled per domain | Specs and acceptance criteria are tied to named tests; contract tests cover the boundaries between components; the API is fuzzed against its spec; post-deploy smoke checks gate releases; flow metrics are measured. | intent, contract, API fuzzing, smoke, flow metrics |
+| 1 → 2: a self-check loop you trust, plus automated review | Tests, type checks and lint exist, run in CI on every pull request and block merge; the suite time is known and short enough to run per change (compare it with the stage 1 budget under "Stages"); no flakiness seen; an automated review step exists (a review bot or AI review in CI, or a review agent or skill the team uses). | tests, types, coverage, agent configuration |
+| 2 → 3: agents pull their own context; review is fast | Context is accurate and complete enough to act on (CLAUDE.md with commands, architecture and conventions); each worktree gets a reproducible environment; generated files are marked and staleness is caught in CI; test validity is measured (mutation), and unit and integration coverage are reported separately; static security runs in CI; API schemas are linted where there are any; end-to-end and smoke checks are backed by precise ones (see "Fault localisation"); project verify-* checks or hooks exist; CI is fast enough for small PRs (path filters, fan-in). | context, dev environment, codegen, mutation, coverage, unit/integration split, static security, schema lint, agent configuration |
+| 3 → 4: automation scaled per domain | Specs and acceptance criteria are tied to named tests; contract tests cover the boundaries between components; the API is fuzzed against its spec; post-deploy smoke checks gate releases; accessibility, performance, dynamic security and observability are checked before production where they apply; flow metrics are measured. | intent, contract, API fuzzing, smoke, accessibility, performance, DAST, observability, flow metrics |
 
 ## The four questions
 
@@ -43,6 +43,43 @@ Every layer gets four answers. Each answer is `yes`, `partial`, `no`, `unknown` 
 | **Measured?** | A number that is produced and tracked: measured by the audit (suite time, flake re-run), enforced by a threshold, or trended by a service (Codecov and the like). | A report uploaded as an artifact that nobody reads; a number in a one-off doc. |
 
 A file merely existing is weak evidence and is scored that way.
+
+## Stage and fault localisation
+
+The verification layers get two more facts: **when** the check runs, and **how precisely** a failure points at the fault. An agent corrects itself from the failure output, so an early, precise failure is a fix, and a late, vague one is an investigation. Both ideas are adapted from the [Testing Lattice Model](https://testing-lattice-model.netlify.app/), which calls its stages "gates"; here "gate" always means the step between adoption steps.
+
+### Stages
+
+| Stage | When | Time budget | Strong evidence | Weak evidence |
+|---|---|---|---|---|
+| 0 | Before commit | under 30 s | A pre-commit, lefthook, husky or agent hook runs it | A documented command that nothing runs |
+| 1 | Before merge | under 5 min | A job runs it on pull requests | A job that runs only on push to the default branch |
+| 2 | Before deploy | under 15 min | A job runs it against a preview deployment | A preview exists, but no check uses it |
+| 3 | Before production | under 30 min | A job runs it against staging, and promotion waits for it | A staging run started by hand |
+
+- List every stage where the check runs, with evidence for each. One tool can run at several.
+- The scanner reports `triggers` for GitHub Actions only. For other CI systems, read the cited pipeline file.
+- The budgets are reference points for the measured times, not pass marks.
+- Production monitoring (synthetic checks, real-user monitoring, SLO alerts, runtime threat detection) is not judged: it mostly lives outside the repository. A post-deploy smoke check against production therefore has no stage; leave its stages empty and say so in the notes.
+
+### Fault localisation
+
+| Level | A failure points to | Checks |
+|---|---|---|
+| `high` | a function, module, line or broken expectation | unit tests and lint (`tests`), `types`, `mutation`, `sast`, `secret_scan`, `schema_lint`, `contract`; static and component-level `accessibility`; bundle budgets and benchmarks (`performance`); alert rule tests (`observability`) |
+| `mid` | an endpoint, a dependency, or a service or component boundary | integration tests (`tests`), `api_fuzzing`, `dependency_scan`, `dast`; full-page `accessibility`; Web Vitals budgets and load tests (`performance`); trace and log checks (`observability`) |
+| `low` | a symptom of the whole system | end-to-end tests (`tests`), `smoke` |
+| `n/a` | nothing: a measure, or not a check on the code's behaviour | `coverage`, `unit_integration_split`, `intent`, `flow_metrics`, `dev_env`, `context`, `agent_config`, `codegen` |
+
+A layer with checks at several levels gets the highest level that runs; name the others in the notes. A layer with no check gets `n/a`.
+
+### What to report from them
+
+1. **Unbacked checks.** End-to-end or smoke tests exist, but the code they reach has no `high` check at stage 0 or 1. File names cannot show which paths are covered: use unit coverage, reported separately, as the evidence, and without it say `unknown`.
+2. **Late checks.** A check that could run at stage 0 or 1 runs only later, or a fast one (types, lint, secret scan, schema lint) runs in CI but in no local hook. Usually an `S` fix. Consumer contract tests need no deployed provider, so they belong at stage 1.
+3. **Slow stages.** The measured time is over the stage's budget.
+
+An empty place in the grid is a gap only when the layer applies to the repository. Never recommend filling a place for its own sake.
 
 ## Layers
 
@@ -105,6 +142,37 @@ Three rows, each with the four questions:
 - **Dependency scan:** kind `dependency_scan` (pip-audit, npm audit, osv-scanner, govulncheck, cargo audit / deny, dependency-review). Dependabot or Renovate (kind `dependency_updates`) keep versions current but are not a scan; report them separately.
 - **Secret scan:** kind `secret_scan` (gitleaks, TruffleHog, detect-secrets, ggshield). A hosted secret scanning setting is outside the repo: `unknown` unless the human says.
 
+### Schema lint
+
+- **Exists:** kind `schema_lint` in `tools` (Spectral, Redocly, graphql-eslint, openapi-spec-validator), with a schema in `specs` (OpenAPI, AsyncAPI, GraphQL or protobuf).
+- **In CI:** check kind `schema_lint`, ideally in a local hook too.
+- **Strong:** every schema in the repository is linted with a committed ruleset, before review. Weak: a schema with no lint. This checks that the schema is well formed; API fuzzing checks that the service matches it. `n/a` without a schema.
+
+### Accessibility
+
+- **Exists:** kind `accessibility` in `tools`: static rules (eslint-plugin-jsx-a11y), component checks (jest-axe, axe-core), full-page audits (pa11y, Lighthouse CI).
+- **In CI:** check kind `accessibility`. Static rules run inside the lint job and component checks inside the test job, so those jobs count when the config or a test file turns the rules on: cite it.
+- **Strong:** static rules plus component checks on every pull request, and a full-page audit on a preview or staging. A Lighthouse config counts only if it asserts the accessibility category. `n/a` without a user interface.
+
+### Performance
+
+- **Exists:** kind `performance` in `tools`: bundle budgets (size-limit, bundlesize), page budgets (Lighthouse CI), load tests (k6, Gatling, Locust), benchmarks (pytest-benchmark).
+- **In CI:** check kind `performance`.
+- **Measured:** a budget or threshold that fails the job, or a tracked trend.
+- **Strong:** a budget that fails a pull request, and for a service a load test against staging with latency and error-rate thresholds. Weak: a load script nobody runs, or a report with no threshold. `n/a` for a library or tool with no stated performance target.
+
+### Dynamic security (DAST)
+
+- **Exists:** kind `dast` (OWASP ZAP, Nuclei, StackHawk); usually visible only as a CI job.
+- **In CI:** check kind `dast`, against a preview or staging, never production.
+- **Strong:** a baseline scan on each preview, and regression checks for vulnerabilities already fixed. It finds what SAST cannot: authentication, CORS, header and session faults. `n/a` when nothing that serves requests is deployed.
+
+### Observability
+
+- **Exists:** kind `observability`: checks on the signals themselves, such as trace propagation and log completeness (Tracetest, or the project's own tests) and alert rule tests (`promtool test`). A tracing library (OpenTelemetry) is weak evidence: signals are emitted, but nothing checks them.
+- **In CI:** check kind `observability`, before production.
+- **Strong:** a check fails when a trace header or a required log field goes missing, so an agent can rely on the signals when it investigates a failure. Production monitoring is not judged. `n/a` when nothing is deployed.
+
 ### Intent to test
 
 - **Exists:** `intent.ears_like` ("when X, the system shall Y" lines), `intent.acceptance_criteria`, `intent.gherkin`.
@@ -150,7 +218,7 @@ What to look for when a layer is missing. The scanner reports what it finds; thi
 | SAST | Bandit, Semgrep | Semgrep, CodeQL | gosec | Semgrep | SpotBugs, CodeQL | Brakeman |
 | Dependency scan | pip-audit | npm audit, osv-scanner | govulncheck | cargo audit, cargo deny | OWASP dependency-check | bundler-audit |
 
-Any ecosystem: gitleaks or TruffleHog (secrets), osv-scanner or Trivy (dependencies), Semgrep or CodeQL (SAST), Dependabot or Renovate (updates), pre-commit or lefthook (local hooks).
+Any ecosystem: gitleaks or TruffleHog (secrets), osv-scanner or Trivy (dependencies), Semgrep or CodeQL (SAST), Dependabot or Renovate (updates), pre-commit or lefthook (local hooks), Spectral or Redocly (OpenAPI lint), buf (protobuf lint), axe-core or pa11y (accessibility), Lighthouse CI (page budgets), k6, Gatling or Locust (load), OWASP ZAP or Nuclei (DAST), Tracetest (traces), promtool (alert rules).
 
 ## CI capability table
 
@@ -179,7 +247,7 @@ Rank fixes by **agent impact**, then effort:
 4. **Effort.** `S`: config plus one CI step, under about an hour. `M`: about a day, including making it pass. `L`: more, or needs a decision from the team.
 5. **Prior art.** Point at the closest existing job, config or script in the repo to copy (a file and line), so the fix matches the repo's shape.
 
-Shape of every new check: opt-in locally and report-only in CI at first (`soft_fail` where the CI has it), and the default test run must not get slower. Recommend settling the hardest unknown (often: can the CI fan in, or will a generator pick up the new file?) with one throwaway draft PR before building anything out.
+Shape of every new check: opt-in locally and report-only in CI at first (`soft_fail` where the CI has it), and the default test run must not get slower. A check goes in at the earliest stage that can run it within that stage's budget. Recommend settling the hardest unknown (often: can the CI fan in, or will a generator pick up the new file?) with one throwaway draft PR before building anything out.
 
 ## Machine-readable output (`--json`)
 
@@ -203,6 +271,8 @@ With `--json`, the message ends with one fenced `json` block of this shape, with
       "in_ci": {"answer": "yes", "evidence": [".github/workflows/ci.yml#types"]},
       "blocks_merge": {"answer": "unknown", "evidence": []},
       "measured": {"answer": "no", "evidence": []},
+      "stages": [{"stage": 1, "evidence": [".github/workflows/ci.yml#types"]}],
+      "localisation": "high",
       "notes": ""
     }
   ],
@@ -226,7 +296,9 @@ With `--json`, the message ends with one fenced `json` block of this shape, with
 }
 ```
 
-- `layer` is one of `tests`, `types`, `coverage`, `unit_integration_split`, `mutation`, `api_fuzzing`, `contract`, `smoke`, `sast`, `dependency_scan`, `secret_scan`, `intent`, `flow_metrics`, `dev_env`, `context`, `agent_config`, `codegen`.
+- `layer` is one of `tests`, `types`, `coverage`, `unit_integration_split`, `mutation`, `api_fuzzing`, `contract`, `smoke`, `sast`, `dependency_scan`, `secret_scan`, `schema_lint`, `accessibility`, `performance`, `dast`, `observability`, `intent`, `flow_metrics`, `dev_env`, `context`, `agent_config`, `codegen`.
 - `answer` is one of `yes`, `partial`, `no`, `unknown`, `n/a`.
+- `stages` has one entry per stage where the check runs, with `stage` from 0 to 3; `[]` when it runs at none, or when the layer is not a check. When the stage could not be read, use `[]` and say so in `notes`.
+- `localisation` is one of `high`, `mid`, `low`, `n/a`.
 - `capability` is one of the CI capability table's keys.
 - `step.supported` is 0 to 4; `gate` is `0->1`, `1->2`, `2->3` or `3->4`; `impact` is `high`, `medium` or `low`; `effort` is `S`, `M` or `L`.

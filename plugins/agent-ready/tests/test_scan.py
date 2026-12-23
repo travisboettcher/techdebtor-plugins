@@ -577,6 +577,23 @@ def test_cli_rejects_missing_path(tmp_path):
     ("git diff --exit-code", "generated_check"),
     ("pre-commit run --all-files", "pre_commit"),
     ("npx playwright test", "e2e"),
+    ("npx @stoplight/spectral-cli lint openapi.yaml", "schema_lint"),
+    ("spectral lint openapi.yaml", "schema_lint"),
+    ("npx @redocly/cli lint", "schema_lint"),
+    ("buf lint", "schema_lint"),
+    ("npx pa11y-ci", "accessibility"),
+    ("npx @axe-core/cli http://localhost:3000", "accessibility"),
+    ("npx lhci autorun", "accessibility"),
+    ("npx lhci autorun", "performance"),
+    ("uses: treosh/lighthouse-ci-action@v12", "performance"),
+    ("npx size-limit", "performance"),
+    ("k6 run load.js", "performance"),
+    ("locust --headless", "performance"),
+    ("zap-baseline.py -t https://preview.example", "dast"),
+    ("uses: zaproxy/action-baseline@v0.14.0", "dast"),
+    ("nuclei -u https://staging.example", "dast"),
+    ("promtool test rules alerts_test.yml", "observability"),
+    ("tracetest run test -f trace.yaml", "observability"),
 ])
 def test_line_classification(line, kind):
     assert kind in {k for k, _ in scan_line_checks(line)}
@@ -588,9 +605,35 @@ def test_line_classification(line, kind):
     ("run: pytestify", "tests"),
     ("# safety first", "dependency_scan"),
     ("cat mypy_notes.txt", "types"),
+    ("spectral analysis of the signal", "schema_lint"),
+    ("golangci-lint run", "schema_lint"),
+    ("relaxe-corex", "accessibility"),
+    ("docker pull grafana/k6", "performance"),
+    ("echo resize-limits", "performance"),
+    ("unzap-baselines", "dast"),
+    ("echo nucleis", "dast"),
+    ("docker run prom/prometheus", "observability"),
 ])
 def test_line_classification_rejects_lookalikes(line, kind):
     assert kind not in {k for k, _ in scan_line_checks(line)}
+
+
+def test_lattice_layer_tool_evidence(repo):
+    result = scan(repo({
+        "package.json": json.dumps({"devDependencies": {
+            "eslint-plugin-jsx-a11y": "6", "jest-axe": "9", "@axe-core/playwright": "4", "@lhci/cli": "0.14",
+            "size-limit": "11", "@stoplight/spectral-cli": "6", "@opentelemetry/api": "1"}}, indent=1),
+        "requirements.txt": "locust==2.32\nopentelemetry-sdk==1.29\n",
+        ".spectral.yaml": "extends: spectral:oas\n",
+        "lighthouserc.json": "{}",
+        "stackhawk.yml": "app: {}\n",
+    }))
+    assert {"spectral"} <= tools(result, "schema_lint")
+    assert {"eslint-plugin-jsx-a11y", "jest-axe", "axe-core", "lighthouse-ci"} <= tools(result, "accessibility")
+    assert {"size-limit", "lighthouse-ci", "locust"} <= tools(result, "performance")
+    assert {"stackhawk"} <= tools(result, "dast")
+    found = {(t["tool"], t["file"]) for t in result["tools"] if t["kind"] == "observability"}
+    assert {("opentelemetry", "package.json"), ("opentelemetry", "requirements.txt")} <= found
 
 
 # ---------------------------------------------------------------------------
@@ -608,6 +651,8 @@ ADVERSARIAL = {
     "bracket": "[tool." * (_N // 6),
     "colon": "a:" * (_N // 2),
     "generated": "generated " * (_N // 10),
+    "axe-glued": "@axe-core" * (_N // 9),
+    "otel-glued": "opentelemetry" * (_N // 13),
     "shall": "when x the system shall " * (_N // 24),
 }
 

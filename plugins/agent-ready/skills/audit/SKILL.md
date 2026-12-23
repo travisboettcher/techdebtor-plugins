@@ -22,7 +22,7 @@ Arguments given: `$ARGUMENTS`
 
 - **Read-only.** Write nothing into the audited repository: no files, no branches, no commits, no config changes, no installs. The only write is the scanner's output file in the system temp directory. Offering scaffolding (a CLAUDE.md draft, a CI job) is fine; writing it is a separate task the human asks for.
 - **The permission prompts are the human gate.** This skill pre-approves only reading files and one exact read-only git command (`git rev-parse --show-toplevel`, which finds the current repository). Everything else asks: the scanner run (a pattern for it would also match a same-named script planted in a cloned repo), every `git -C "<ROOT>"` command (it names the audited repo, so it cannot be an exact pre-approval), every project command, and every `gh` call. Do not get around those prompts with other tools, scripts or shell tricks.
-- **Running project commands executes the project's code.** Before each one, say what it is, that it runs the project's code, and roughly how long it should take. Cheap by default: never run mutation testing, fuzzing campaigns, container-based or full end-to-end suites unless the human opts in, and never run heavy jobs in parallel; one at a time, with the runner's own worker limit set low.
+- **Running project commands executes the project's code.** Before each one, say what it is, that it runs the project's code, and roughly how long it should take. Cheap by default: never run mutation testing, fuzzing campaigns, container-based or full end-to-end suites unless the human opts in, and never run heavy jobs in parallel; one at a time, with the runner's own worker limit set low. Never run load tests or DAST scans, opted in or not: they send traffic to a live target. List them under "Not run".
 - **Read only what the scanner cited.** Read follows symlinks, and a hostile repo can plant `CLAUDE.md -> ~/.aws/credentials`. So read only paths inside `<ROOT>` that the scanner's output cites as evidence (they are regular files it listed, or symlinks it checked resolve to regular files inside `<ROOT>`). Never Read a path listed in `scan.skipped` (`symlinks`, `special`, `too_large`, `unreadable`, `dirs`), never a path outside `<ROOT>`, and never a path that only Glob or Grep turned up. Use Glob and Grep inside `<ROOT>` only to locate lines in cited files.
 - **Evidence or "unknown".** Every answer cites a file and line, a CI job, a protection rule, or a command and its output. Where evidence is missing, say `unknown` and how to settle it. Never guess, and never count `unknown` as met.
 - **Nothing leaves the machine** except the `gh` reads the human approves: no issues, comments or PRs.
@@ -58,6 +58,8 @@ Heavy measurements (a mutation run, a fuzzing campaign, a container suite) are l
 
 For every layer in the rubric, answer the four questions (exists, in CI, blocks merge, measured) with `yes`, `partial`, `no`, `unknown` or `n/a`, citing evidence for each. Apply the rubric's weak and strong evidence: a config file alone is weak; a job that only runs on pushes to the default branch is not "in CI" for pull requests; a soft-fail job does not block merge; a job without a required-check rule is at most `partial` for "blocks merge". Mark layers that cannot apply (`smoke` for a library, `contract` for a single component) `n/a` with the reason.
 
+For every verification layer, also record the stages where its check runs (0 to 3, with evidence) and its fault localisation, from the rubric's "Stage and fault localisation". Then look for the three things that section reports: unbacked checks, late checks and slow stages. Mark `schema_lint`, `accessibility`, `performance`, `dast` and `observability` `n/a` when the rubric says they do not apply; for a library or a command-line tool most of them do not. Do not judge production monitoring.
+
 Fill the CI capability table from `ci.capabilities`, confirming each cited line. An empty capability means "not used here"; say whether the CI system supports it (the rubric's table).
 
 Then find the step: walk the rubric's gates from 0 → 1 upward; the repo supports step N when every gate below N is met with evidence. The bottleneck is the first unmet gate item or items. Name the traps when you see them: green checks with no validity measure, generated files with no staleness check, and more agents before the loop has earned trust.
@@ -76,8 +78,13 @@ Supports step <N> (<name>). Bottleneck: <one or two sentences>. Next gate: <item
 Measured: <suite time, flakiness, anything else run, or "nothing run">.
 
 ## Layers
-| Layer | Exists | In CI | Blocks merge | Measured | Evidence |
-(one row per rubric layer; static security as three rows: SAST, dependency scan, secret scan)
+| Layer | Exists | In CI | Blocks merge | Measured | Stages | Localisation | Evidence |
+(one row per rubric layer; static security as three rows: SAST, dependency scan, secret scan. Layers that are n/a share one last row that lists them with the reasons; the JSON still has an entry for each)
+
+## Stages
+| Attribute | 0 commit | 1 merge | 2 preview | 3 staging |
+(rows: correctness, contracts, accessibility, security, performance, observability; API fuzzing and schema lint go under contracts, smoke checks under observability; leave out a row whose layers are all n/a. Each cell names the checks that run there, or `none`, `unknown` or `n/a`)
+- <unbacked, late or slow check>: <evidence>
 
 ## CI capabilities
 | Capability | Used here | Evidence | Supported by <CI system> |
