@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Agents: every agent the lead starts now runs on Sonnet (`model: sonnet`) instead of the session's model; `lead-worker` still inherits it. Override it in the task text, or for all subagents with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
+- Run record and miner: a chosen specialist's optional `model`, and `by_model` in the miner's specialist report (runs, precision and miss rate per model), so a retro can tell whether a model finds less.
+
 ## 0.4.0 (2026-12-07)
 
 - Lead and coordinators: a coordinator report with a specialist still running, or no per-criterion results, is not a report; the lead waits and asks again, and records the new `coordinator-no-report` finding. Coordinators wait for every specialist they start.

@@ -1,7 +1,7 @@
 ---
 name: system-tester
 description: "agent-loop:tester specialist (opt-in): system and end-to-end tests."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

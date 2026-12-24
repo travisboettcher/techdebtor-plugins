@@ -1,7 +1,7 @@
 ---
 name: mutation-tester
 description: "agent-loop:tester specialist (opt-in): mutation testing scoped to the diff."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

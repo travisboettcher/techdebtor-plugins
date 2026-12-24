@@ -1,7 +1,7 @@
 ---
 name: test-strategist
 description: "agent-loop:tester specialist: test levels and the test pyramid, read-only."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

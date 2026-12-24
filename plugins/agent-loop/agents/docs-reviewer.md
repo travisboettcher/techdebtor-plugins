@@ -1,7 +1,7 @@
 ---
 name: docs-reviewer
 description: "agent-loop:reviewer specialist: docs and contract drift."
-model: inherit
+model: sonnet
 color: red
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

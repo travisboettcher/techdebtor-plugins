@@ -1,7 +1,7 @@
 ---
 name: contract-tester
 description: "agent-loop:tester specialist: contract tests for changed interfaces."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

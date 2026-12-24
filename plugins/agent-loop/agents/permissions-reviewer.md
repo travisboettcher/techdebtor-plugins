@@ -1,7 +1,7 @@
 ---
 name: permissions-reviewer
 description: "agent-loop:reviewer specialist: least privilege for every permission change."
-model: inherit
+model: sonnet
 color: red
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

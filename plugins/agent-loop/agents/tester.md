@@ -1,7 +1,7 @@
 ---
 name: tester
 description: "Use this agent when the lead skill needs a change verified: it runs verification specialists chosen by risk tag and returns one merged report."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Agent", "Read", "Glob", "Grep"]
 ---

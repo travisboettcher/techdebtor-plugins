@@ -1,7 +1,7 @@
 ---
 name: service-tester
 description: "agent-loop:tester specialist (opt-in): service tests on the packaged image."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

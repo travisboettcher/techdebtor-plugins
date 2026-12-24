@@ -1,7 +1,7 @@
 ---
 name: correctness-reviewer
 description: "agent-loop:reviewer specialist: logic, unmet criteria and scope."
-model: inherit
+model: sonnet
 color: red
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

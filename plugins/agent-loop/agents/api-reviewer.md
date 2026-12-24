@@ -1,7 +1,7 @@
 ---
 name: api-reviewer
 description: "agent-loop:reviewer specialist: interface compatibility and component contracts."
-model: inherit
+model: sonnet
 color: red
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

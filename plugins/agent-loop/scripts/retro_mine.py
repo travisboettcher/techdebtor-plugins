@@ -1290,8 +1290,9 @@ def _run_tags(rec: dict, selection: list) -> set[str]:
 
 
 def _chosen(selection: list) -> dict[str, dict]:
-    """Per chosen specialist: the tags that selected it and the first round it ran. An entry is a
-    ``{specialist, by}`` mapping (``by``: the tags, or ``baseline``, ``verify-skills`` or ``escalation``) or, in the plain form, a name."""
+    """Per chosen specialist: the tags that selected it, the first round it ran and the models it ran
+    on (``unrecorded`` for an entry that names none). An entry is a ``{specialist, by, model}`` mapping
+    (``by``: the tags, or ``baseline``, ``verify-skills`` or ``escalation``) or, in the plain form, a name."""
     out: dict[str, dict] = {}
     for entry in selection:
         rnd = entry.get("round") if _whole(entry.get("round")) else 1
@@ -1299,12 +1300,14 @@ def _chosen(selection: list) -> dict[str, dict]:
         for c in chosen if isinstance(chosen, list) else _names(chosen):
             if isinstance(c, dict):
                 name, by = c.get("specialist"), [t for t in _names(c.get("by")) if t not in NOT_TAGS]
+                model = c.get("model")
             else:
-                name, by = c, []
+                name, by, model = c, [], None
             if not isinstance(name, str) or not name:
                 continue
-            o = out.setdefault(name, {"tags": set(), "first_round": rnd})
+            o = out.setdefault(name, {"tags": set(), "first_round": rnd, "models": set()})
             o["tags"].update(by)
+            o["models"].add(model if isinstance(model, str) and model else "unrecorded")
             o["first_round"] = min(o["first_round"], rnd)
     return out
 
@@ -1322,6 +1325,8 @@ def specialist_report(records, table: dict) -> dict:
     that it did not report and that escaped the swarm: caught by the human, CI or a
     hook, or in a later round) and its overlap (the same, but caught by another
     specialist in the same run). ``by_tag`` credits only the tags that selected it.
+    ``by_model`` splits the same counts by the model it ran on: ``mixed`` for a run that used
+    more than one, ``unrecorded`` for a run that names none.
     Per tag: runs and the categories that escaped. Only records with a ``selection`` count."""
     specs = table.get("specialists") or {}
     by_spec: dict[str, dict] = {}
@@ -1329,12 +1334,20 @@ def specialist_report(records, table: dict) -> dict:
     counted = by_reference = 0
     keys = ("runs", "findings", "rejected", "misses", "overlap")
 
-    def bump(name, tags, **n):
-        s = by_spec.setdefault(name, {**dict.fromkeys(keys, 0), "by_tag": {}})
+    def rates(s):
+        judged = s["findings"] + s["rejected"]
+        s["precision"] = round(s["findings"] / judged, 2) if judged else None
+        seen = s["findings"] + s["misses"]
+        s["miss_rate"] = round(s["misses"] / seen, 2) if seen else None
+
+    def bump(name, tags, model, **n):
+        s = by_spec.setdefault(name, {**dict.fromkeys(keys, 0), "by_tag": {}, "by_model": {}})
+        m = s["by_model"].setdefault(model, dict.fromkeys(keys, 0))
         for t in tags:
             s["by_tag"].setdefault(t, dict.fromkeys(keys, 0))
         for k, v in n.items():
             s[k] += v
+            m[k] += v
             for t in tags:
                 s["by_tag"][t][k] += v
 
@@ -1354,7 +1367,8 @@ def specialist_report(records, table: dict) -> dict:
             own = set(_names((specs.get(name) or {}).get("categories")))
             mine = [f for f in findings if f.get("category") in own and name not in _reporters(f)]
             misses = sum(_escaped(f, c["first_round"]) for f in mine)
-            bump(name, sorted(c["tags"]), runs=1,
+            model = next(iter(c["models"])) if len(c["models"]) == 1 else "mixed"
+            bump(name, sorted(c["tags"]), model, runs=1,
                  findings=sum(name in _reporters(f) for f in findings),
                  rejected=sum(name in _reporters(x) for x in rejected),
                  misses=misses, overlap=len(mine) - misses)
@@ -1366,10 +1380,9 @@ def specialist_report(records, table: dict) -> dict:
                 if _escaped(f) and isinstance(cat, str) and cat:
                     bt["escaped"][cat] = bt["escaped"].get(cat, 0) + 1
     for s in by_spec.values():
-        judged = s["findings"] + s["rejected"]
-        s["precision"] = round(s["findings"] / judged, 2) if judged else None
-        seen = s["findings"] + s["misses"]
-        s["miss_rate"] = round(s["misses"] / seen, 2) if seen else None
+        rates(s)
+        for m in s["by_model"].values():
+            rates(m)
     return {"records": counted, "plans_by_reference": by_reference, "by_specialist": dict(sorted(by_spec.items())), "by_tag": dict(sorted(by_tag.items()))}
 
 

@@ -1,7 +1,7 @@
 ---
 name: check-runner
 description: "agent-loop:tester specialist: follows the plan's verify skills, read-only."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

@@ -1,7 +1,7 @@
 ---
 name: perf-tester
 description: "agent-loop:tester specialist (opt-in): benchmarks against the base."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

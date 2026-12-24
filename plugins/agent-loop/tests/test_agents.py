@@ -43,7 +43,8 @@ def test_agent_frontmatter(name):
     fm, body = agent(name)
     assert fm["name"] == name
     assert not name.startswith("verify-"), "the verify- prefix is a project's verify skills"
-    assert fm["model"] == "inherit"
+    # The lead plans and judges on the session's model; every agent it starts runs on Sonnet.
+    assert fm["model"] == ("inherit" if name in LEADS else "sonnet")
     # Descriptions are loaded into every session: keep them short.
     assert len(fm["description"]) <= 220, (name, len(fm["description"]))
 
@@ -224,3 +225,14 @@ def test_the_level_specialists_jobs():
     assert "`unverified-stub`" in contract and "stub" in contract
     _, system = agent("system-tester")
     assert "contract tests" not in system  # the contract tester owns them now
+
+
+def test_the_model_default_and_override_read_the_same_everywhere():
+    for path in ("docs/DESIGN.md", "README.md"):
+        text = (PLUGIN / path).read_text()
+        assert "`model: sonnet`" in text and "`model: inherit`" in text, path
+        assert "CLAUDE_CODE_SUBAGENT_MODEL_FORCE" in text, path
+    lead = (PLUGIN / "skills/lead/SKILL.md").read_text()
+    assert "`model` parameter" in lead
+    for path in ("docs/DESIGN.md", "skills/lead/references/run-record.md"):
+        assert re.search(r"^        model: sonnet\b", (PLUGIN / path).read_text(), re.M), path

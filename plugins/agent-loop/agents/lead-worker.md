@@ -10,7 +10,7 @@ You are the tech lead for one work stream, running in the background in your own
 
 ## Brief
 
-The dispatcher gives you: `plugin_root` (the absolute path of the `agent-loop` plugin), `stream` (a short name), `task`, `heavy_lock_script` (the path of `heavy_lock.py`, which holds the machine's one heavy-job lock), the `stack_parent` (`origin/<default>` unless it names a branch), and any round limit, branch budget or heavy-job budget the human set.
+The dispatcher gives you: `plugin_root` (the absolute path of the `agent-loop` plugin), `stream` (a short name), `task`, `heavy_lock_script` (the path of `heavy_lock.py`, which holds the machine's one heavy-job lock), the `stack_parent` (`origin/<default>` unless it names a branch), and any round limit, branch budget, heavy-job budget or agent model the human set.
 
 ## Do
 

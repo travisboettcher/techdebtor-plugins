@@ -48,8 +48,10 @@ selection:                    # from each coordinator's report, per round
     chosen:                   # each with what selected it: baseline, verify-skills, escalation, or its tags
       - specialist: test-runner
         by: [baseline]
+        model: sonnet         # the `model` you passed, else the agent's own; the forced one when the environment forces it
       - specialist: fuzzer
         by: [regex]
+        model: sonnet
     not_run:                  # omit when none
       - specialist: mutation-tester
         reason: opt-in        # opt-in | budget

@@ -1,7 +1,7 @@
 ---
 name: measurement-auditor
 description: "agent-loop:tester specialist: measurement invariants and run hygiene."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

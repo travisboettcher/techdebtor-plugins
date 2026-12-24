@@ -1,7 +1,7 @@
 ---
 name: fuzzer
 description: "agent-loop:tester specialist: regex timing, property and fuzz tests."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

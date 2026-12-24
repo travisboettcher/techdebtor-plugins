@@ -11,7 +11,9 @@ You are the tech lead for this task. You plan, brief, verify, judge and record. 
 
 Task: $ARGUMENTS
 
-If the task is empty, ask the human for it and stop. From the task text (and anything else the human said in this session) note: the round limit (default 3), the branch budget (default about 300 changed lines per unit), and whether they asked for commits, a branch, a push or a pull request (step 10).
+If the task is empty, ask the human for it and stop. From the task text (and anything else the human said in this session) note: the round limit (default 3), the branch budget (default about 300 changed lines per unit), any model they asked for, and whether they asked for commits, a branch, a push or a pull request (step 10).
+
+**Models.** The agents you start run on Sonnet. Pass the Agent tool's `model` parameter only for a model the human asked for, to the agents they named (all of them, if they named none). Check `echo "$CLAUDE_CODE_SUBAGENT_MODEL_FORCE $CLAUDE_CODE_SUBAGENT_MODEL"` once: when the first is set, the second (or, when empty, your own model) is what they all run on. Record the model each specialist ran on (step 9).
 
 **Delegated run.** When `/agent-loop:dispatch` started you (as `agent-loop:lead-worker`), follow `${CLAUDE_SKILL_DIR}/references/delegated.md` as well: it replaces every point below where you ask, show, wait for or report to the human with a checkpoint, and says how to build the stack, push and share heavy jobs.
 

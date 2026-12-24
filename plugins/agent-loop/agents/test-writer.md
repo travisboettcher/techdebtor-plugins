@@ -1,7 +1,7 @@
 ---
 name: test-writer
 description: "Use this agent when the lead skill needs failing tests written from a unit's criteria, before implementation."
-model: inherit
+model: sonnet
 color: cyan
 tools: ["Read", "Glob", "Grep", "Write", "Edit", "Bash"]
 ---

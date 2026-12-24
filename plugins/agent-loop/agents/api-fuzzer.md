@@ -1,7 +1,7 @@
 ---
 name: api-fuzzer
 description: "agent-loop:tester specialist (opt-in): fuzzes changed API operations against the spec."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

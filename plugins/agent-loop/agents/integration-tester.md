@@ -1,7 +1,7 @@
 ---
 name: integration-tester
 description: "agent-loop:tester specialist (opt-in): integration tests against real collaborators."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

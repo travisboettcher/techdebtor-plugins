@@ -61,6 +61,8 @@ Each specialist is its own agent with one narrow job, the fewest tools that work
 
 When no unit has a risk tag, the lead skips the coordinators and runs the baseline pair directly. The specialists' shared rules and report formats are in [`docs/specialists/`](docs/specialists).
 
+**Models.** Every agent the lead starts declares `model: sonnet`, so a lead on Opus does not run its whole swarm on Opus. Only `lead-worker`, the dispatched lead, has `model: inherit`. To change it for one run, say so in the task (`/agent-loop:lead ...; run the reviewers on opus`). To change it for every subagent, set `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` and, if you want a model other than the session's, `CLAUDE_CODE_SUBAGENT_MODEL=<model>` (Claude Code 2.1.257 or later); this covers all subagents, not only this plugin's. Run records name the model each specialist ran on, and the retro compares precision and miss rate by model.
+
 New heavy specialists are opt-in and report-only until your project turns them on in `.claude/agent-loop/selection.yml`, which can also tune the defaults below and add specialists to a tag. It cannot remove a tag's floor (the safeguards that always ran: least privilege for `permissions`, regex timing for `regex`, the measurement audit for `test-infra`, the security reviewer for `untrusted-input` and `security-sensitive`, plus the contract tester for `public-api`), change the baseline, or raise the budget past its ceiling; such entries are reported and ignored.
 
 ```yaml

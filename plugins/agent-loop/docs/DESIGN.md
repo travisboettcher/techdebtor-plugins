@@ -178,10 +178,13 @@ selection:                    # optional: what each coordinator ran, per round (
     chosen:                   # each with the tags that selected it, or baseline
       - specialist: test-runner
         by: [baseline]
+        model: sonnet         # optional: the model it ran on ("Models", below)
       - specialist: check-runner
         by: [verify-skills]
+        model: sonnet
       - specialist: fuzzer
         by: [untrusted-input, regex]
+        model: sonnet
     not_run:
       - specialist: mutation-tester
         reason: opt-in        # opt-in | budget
@@ -197,10 +200,13 @@ selection:                    # optional: what each coordinator ran, per round (
     chosen:
       - specialist: correctness-reviewer
         by: [baseline]
+        model: sonnet
       - specialist: security-reviewer
         by: [untrusted-input]
+        model: sonnet
       - specialist: docs-reviewer
         by: [user-facing]
+        model: sonnet
 findings:                     # anything a later stage (or the human) had to catch or fix
   - stage: implement          # where the mistake was made: plan | test-write | implement | test | review
     category: generated-file-hand-edit   # kebab-case; reuse existing categories (see ledger) before inventing one
@@ -370,15 +376,24 @@ It may add specialists to a tag, drop ones above the floor, enable opt-in ones, 
 
 The coordinators' tools are `Agent`, `Read`, `Glob` and `Grep`: they read the brief, the table and the specialists' reports, and start specialists. A plugin agent with `Agent` can start other plugin agents. Its `tools` field cannot limit which ones: an `Agent(<type>)` entry is accepted but, for a subagent, does not restrict the types it starts (checked on Claude Code 2.1.322), so a coordinator starts only `agent-loop` specialists of its own pool by instruction. Specialists have no `Agent` tool, so the tree is two levels deep.
 
+### Models
+
+Every agent the lead starts declares `model: sonnet`, so a lead on a larger model does not run its whole swarm on it. `lead-worker` keeps `model: inherit`: it does the lead's own planning and judging, so it runs on the session's model. The human can override the default:
+
+- For one run, in the task text ("run the reviewers on opus"). The lead passes that model as the Agent tool's `model` parameter, which takes precedence over the agent's own setting; without such a request it passes none.
+- For every subagent, with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` in the environment (Claude Code 2.1.257 or later): Claude Code then ignores every agent's `model` and the parameter, and uses `CLAUDE_CODE_SUBAGENT_MODEL`, or the session's model when that is unset. `CLAUDE_CODE_SUBAGENT_MODEL` alone changes nothing here, since an agent's own `model` comes before it.
+
+The record names the model each chosen specialist ran on, and the miner splits its precision and miss rate by it, so a retro can tell whether a cheaper model finds less or reports more that is wrong.
+
 ### In run records
 
-`plan.tags` holds each unit's tags. `selection` holds, per coordinator and round, the effective tags, the specialists chosen (each with `by`: the tags that selected it, or `baseline`, `verify-skills` or `escalation`; the miner credits only tags), those not run with the reason, the budget and what was used. A finding carries `specialist` (one name, or the list of those whose reports were merged) besides `caught_by` (the pool: `tester` or `reviewer`, or `check` for a verify skill), and `round`, the round in which it was caught; `report_only: true` marks one that did not block. A `rejected` entry carries `specialist` too, so precision can be measured. All are optional; records without them stay valid. A verify skill's FAIL is `caught_by: check` with `specialist: check-runner`.
+`plan.tags` holds each unit's tags. `selection` holds, per coordinator and round, the effective tags, the specialists chosen (each with `by`: the tags that selected it, or `baseline`, `verify-skills` or `escalation`; the miner credits only tags; and `model`, the model it ran on), those not run with the reason, the budget and what was used. A finding carries `specialist` (one name, or the list of those whose reports were merged) besides `caught_by` (the pool: `tester` or `reviewer`, or `check` for a verify skill), and `round`, the round in which it was caught; `report_only: true` marks one that did not block. A `rejected` entry carries `specialist` too, so precision can be measured. All are optional; records without them stay valid. A verify skill's FAIL is `caught_by: check` with `specialist: check-runner`.
 
 ### The ledger governs the table
 
 A change to the selection table is a rule: the retro proposes it in the project's override file behind the human gate, with a ledger entry `rung: selection`, the `category` it targets, the `specialist` it adds (or, with `change: drop`, drops) and `location: ".claude/agent-loop/selection.yml"`. It is verified like any rule. For a rule that adds a specialist, a finding in its category that the specialist reported counts as `caught_by_rule`, and everything else escaped it. For one that drops a specialist, the question is whether dropping it let its category through: a finding the swarm still caught counts as `caught_by_rule`, and one that escaped the swarm (below) is `escaped`. Changes to the plugin's default table are framework proposals.
 
-The retro measures each specialist from the run records: per specialist, and per tag that selected it, the runs that chose it, its findings, its rejected findings (precision: findings over findings plus rejected), its **misses** and its **overlap**. A miss is a finding in one of its own categories, in a run that chose it, that it did not report and that escaped the swarm: caught by the human, CI, a hook or the dispatcher, or in a later round than the one it first ran in (miss rate: misses over findings plus misses). Overlap is the same kind of finding caught by another specialist in the same round: not a miss, but a sign two specialists cover the same ground. Per tag, the miner also lists the categories that escaped. A specialist that ran `drop_after_runs` times for a tag and caught nothing there is a candidate to drop from it; a category that escaped `add_after_escapes` runs with a tag is a candidate for adding the specialist that owns it.
+The retro measures each specialist from the run records: per specialist, and per tag that selected it, the runs that chose it, its findings, its rejected findings (precision: findings over findings plus rejected), its **misses** and its **overlap**. A miss is a finding in one of its own categories, in a run that chose it, that it did not report and that escaped the swarm: caught by the human, CI, a hook or the dispatcher, or in a later round than the one it first ran in (miss rate: misses over findings plus misses). Overlap is the same kind of finding caught by another specialist in the same round: not a miss, but a sign two specialists cover the same ground. The same counts are split by the model the specialist ran on (`mixed` for a run that used more than one, `unrecorded` for a run that names none). Per tag, the miner also lists the categories that escaped. A specialist that ran `drop_after_runs` times for a tag and caught nothing there is a candidate to drop from it; a category that escaped `add_after_escapes` runs with a tag is a candidate for adding the specialist that owns it.
 
 ## Test levels
 

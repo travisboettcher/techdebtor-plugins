@@ -650,3 +650,38 @@ def test_the_documented_test_plan_and_level_attribution_parse():
     assert set(entry) == {"criterion", "test", "level", "unit"} and entry["unit"] in rec["plan"]["units"]
     assert entry["level"] in ("unit", "component", "contract", "integration", "service", "system")
     assert [f.get("should_have_caught_at") for f in rec["findings"]] == [None, "contract"]
+
+
+# --- the model each specialist ran on ---------------------------------------------
+
+def _model_rec(findings, *models, rejected=()):
+    """One record whose fuzzer ran once per entry of ``models``, one round each (None: not recorded)."""
+    return {"date": "2026-11-20", "findings": findings, "rejected": list(rejected), "selection": [
+        {"pool": "tester", "round": i, "chosen": [
+            {"specialist": "fuzzer", "by": ["regex"], **({"model": m} if m is not None else {})}]}
+        for i, m in enumerate(models, 1)]}
+
+
+def test_the_miner_reports_each_specialist_by_model():
+    hit = {"category": "regex-performance", "caught_by": "tester", "specialist": "fuzzer", "round": 1}
+    miss = {"category": "regex-performance", "caught_by": "human"}
+    wrong = {"category": "regex-performance", "specialist": "fuzzer"}
+    recs = [_model_rec([hit], "opus"), _model_rec([hit, miss], "sonnet", rejected=[wrong])]
+    rep = specialist_report(recs, default())["by_specialist"]["fuzzer"]
+    assert rep["runs"] == 2 and set(rep["by_model"]) == {"opus", "sonnet"}
+    opus, sonnet = rep["by_model"]["opus"], rep["by_model"]["sonnet"]
+    assert (opus["runs"], opus["precision"], opus["miss_rate"]) == (1, 1.0, 0.0)
+    assert (sonnet["runs"], sonnet["precision"], sonnet["miss_rate"]) == (1, 0.5, 0.5)
+
+
+def test_a_run_without_one_known_model_is_kept_apart():
+    recs = [_model_rec([], None), _model_rec([], "opus", "sonnet"), _model_rec([], "sonnet", None),
+            _model_rec([], "sonnet", "sonnet"), _model_rec([], 5), _model_rec([], "")]
+    recs.append({"date": "2026-11-20", "selection": [{"chosen": ["fuzzer"]}]})   # the plain form
+    by_model = specialist_report(recs, default())["by_specialist"]["fuzzer"]["by_model"]
+    assert {m: v["runs"] for m, v in by_model.items()} == {"unrecorded": 4, "mixed": 2, "sonnet": 1}
+
+
+def test_the_retro_reads_the_model_split():
+    text = (PLUGIN / "skills/retro/SKILL.md").read_text()
+    assert "`by_model`" in text and "`unrecorded`" in text and "`mixed`" in text

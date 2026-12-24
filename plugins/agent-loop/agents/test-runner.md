@@ -1,7 +1,7 @@
 ---
 name: test-runner
 description: "agent-loop:tester specialist: runs the verifiers and tests against the baseline, by level."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---

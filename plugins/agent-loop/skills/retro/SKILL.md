@@ -54,6 +54,7 @@ Windows (`window`): the miner reads every run record in every worktree of the pr
 
 - `selection`: the table's paths, its `retro` thresholds and any `errors` in the project's override.
 - `by_specialist`, per specialist: `runs` that chose it, `findings`, `rejected`, `precision`, `misses`, `miss_rate`, `overlap`, and those counts `by_tag` for the tags that selected it. `misses` are findings in its own categories, in a run that chose it, that it did not report and that escaped the swarm: caught by the human, CI, a hook or the dispatcher, or in a later round. `overlap` is the same, caught by another specialist in the same round.
+  - `by_model` splits the same counts, `precision` and `miss_rate` by the model it ran on: `mixed` is a run that used more than one, `unrecorded` a run that names none. Compare models only over several runs of each.
 - `by_tag`, per tag: `runs` and the categories that `escaped`.
 
 `test_levels` attributes findings to test levels (`unit`, `component`, `contract`, `integration`, `service`, `system`; DESIGN.md "Test levels"), from every run record:
@@ -99,7 +100,7 @@ Scope:
 **Selection table.** From `specialists`, also weigh (ranked with the rest, counting toward the five):
 - *Drop* a specialist from a tag when it ran for that tag in at least `retro.drop_after_runs` runs and found nothing there; heavy ones first, since they cost the most. A tag's `floor` cannot be dropped; high `overlap` with another specialist is a reason to prefer the drop.
 - *Add* a specialist to a tag when a category escaped (`by_tag.<tag>.escaped`) in at least `retro.add_after_escapes` runs with that tag and the specialist that owns the category (its `categories` in the table) was not chosen; or *enable* an opt-in one that owns it.
-- A specialist with low `precision` (most of its findings rejected) or a high `miss_rate` needs its brief rewritten, not a table change: a framework proposal.
+- A specialist with low `precision` (most of its findings rejected) or a high `miss_rate` needs its brief rewritten, not a table change: a framework proposal. When `by_model` shows it is worse on one model than on another, propose the better model for it instead.
 - Override `errors` are reported as found, not proposed around.
 The change goes in the project's `.claude/agent-loop/selection.yml` (create it as `schema: 1` if missing; its shape is DESIGN.md's "Specialists"), with a ledger entry `rung: selection`, the `category` it targets, the `specialist` it adds or drops (`change: drop` for a drop), and `location: ".claude/agent-loop/selection.yml"`. A change the plugin's default table needs in every project is framework scope.
 
@@ -128,7 +129,7 @@ In `$WT`: first one commit `retro: verify ledger rules` with the history entries
 Finish with:
 
 1. **Rules verified**: table of id, category, occurrences since added, verdict, action.
-2. **Specialists**: table of specialist, runs, precision, misses (and miss rate), and the tags where it caught nothing or missed something; then each tag's escaped categories, and the escapes per test level (`runs_escaped`, categories) next to the criteria planned there.
+2. **Specialists**: table of specialist, runs, precision, misses (and miss rate), both by model when more than one ran, and the tags where it caught nothing or missed something; then each tag's escaped categories, and the escapes per test level (`runs_escaped`, categories) next to the criteria planned there.
 3. **Proposals**: table of category, count, severity, rung, scope, where (branch + commit, diff awaiting yes, or framework-proposals.md).
 4. **Not proposed**: one-off notes, false positives discarded, candidates cut by the five-proposal limit, and why.
 5. How to review: `git log -p <default>..retro/YYYY-MM-DD`, then merge or delete the branch.

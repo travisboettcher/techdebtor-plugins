@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: "Use this agent when the lead skill needs a diff reviewed independently: it runs review specialists chosen by risk tag and returns one merged report."
-model: inherit
+model: sonnet
 color: red
 tools: ["Agent", "Read", "Glob", "Grep"]
 ---

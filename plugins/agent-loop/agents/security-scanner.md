@@ -1,7 +1,7 @@
 ---
 name: security-scanner
 description: "agent-loop:tester specialist (opt-in): SAST and dependency scan."
-model: inherit
+model: sonnet
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---
