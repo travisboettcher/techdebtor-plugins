@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-24)
 
 - Agents: every agent the lead starts now runs on Sonnet (`model: sonnet`) instead of the session's model; `lead-worker` still inherits it. Override it in the task text, or for all subagents with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
 - Run record and miner: a chosen specialist's optional `model`, and `by_model` in the miner's specialist report (runs, precision and miss rate per model), so a retro can tell whether a model finds less.
