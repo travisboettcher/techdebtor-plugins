@@ -41,6 +41,7 @@ Each entry: the category, what goes wrong, the `stage` where it is usually made 
 | Category | What goes wrong | Usually made | Cheapest known rule |
 |---|---|---|---|
 | `shell-portability` | A multi-step command depends on the interactive shell (word splitting, globbing, builtins) and does something else there, such as running a whole suite. | implement | Run multi-step scripts with `bash -c`, or as a file with a shebang (every verification specialist's run hygiene). |
+| `heavy-lock-bypassed` | A heavy job (a full suite, a build, a generator, a type check of the whole project) ran outside the heavy-job lock. Some earlier records call it `heavy-job-outside-lock`; use this name. | implement | The implementer lists each heavy command with its lock label, and the lead compares the list with the lock's log (`heavy_lock.py --show-log`). |
 | `leftover-resources` | An aborted or finished heavy run left containers, worktrees, temporary databases or processes behind. | test | After any aborted heavy run, remove what it started and check that nothing is left (every verification specialist's run hygiene). |
 
 ## Security

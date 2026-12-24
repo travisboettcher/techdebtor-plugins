@@ -2,6 +2,7 @@
 """Run a heavy job only while holding the user's one heavy-job lock (docs/DESIGN.md, "Delegated runs").
 
 ``heavy_lock.py [--lock <path>] [--wait SECONDS] [--label TEXT] -- <command> [args...]``
+``heavy_lock.py [--lock <path>] [--label TEXT] --show-log``
 
 Leads started by ``/agent-loop:dispatch`` work in separate worktrees, possibly of several repositories.
 Their heavy jobs (full test suites, builds, mutation testing, fuzzing) must never run at the same
@@ -12,6 +13,12 @@ is refused. ``--lock`` names another file (tests). The wrapper takes an exclusiv
 the command's exit code. The command inherits the lock, so it stays held until the command and
 anything it started that kept the descriptor have exited, even if the wrapper itself is killed; the
 kernel releases it when they die, so a crashed run never leaves a stale lock.
+
+Each job that starts appends one JSON line to ``<lock>.log`` (0600): ``start`` (UTC), ``label`` and
+``command``, the first 200 characters, redacted as the miner redacts. A lead compares it with the
+heavy commands an agent says it ran. Past ``LOG_MAX`` bytes the older half is dropped. A log that
+cannot be written is a warning; the job runs all the same. ``--show-log`` prints the log, or only
+the lines whose label is ``--label``, and runs nothing.
 
 The time a tool call takes is the wait plus the job. ``--wait`` defaults to 90 seconds (at most 3600),
 so a busy lock returns well inside a foreground tool call; run a job that may take minutes in the
@@ -26,8 +33,11 @@ was run; 127 the command was not found; 2 usage. A message starting
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
+import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -37,6 +47,8 @@ from datetime import datetime, timezone
 BUSY, CANNOT, NOT_FOUND = 75, 74, 127
 POLL = 0.5
 DEFAULT_WAIT, MAX_WAIT = 90, 3600
+LOG_MAX = 1024 * 1024  # bytes
+COMMAND_MAX, LABEL_MAX = 200, 120
 
 
 def default_lock() -> str:
@@ -78,8 +90,8 @@ def _say(msg: str) -> None:
     print(f"heavy_lock: {msg}", file=sys.stderr, flush=True)
 
 
-def _open(path: str) -> int:
-    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+def _open(path: str, extra: int = os.O_CREAT) -> int:
+    flags = os.O_RDWR | extra | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
     return os.open(path, flags, 0o600)
 
 
@@ -90,15 +102,80 @@ def _holder(fd: int) -> str:
         return "unknown"
 
 
+def _label(text: str) -> str:
+    from retro_mine import _clip, redact
+    return _clip(redact(text), LABEL_MAX)
+
+
+def command_head(cmd: list[str]) -> str:
+    """The start of the command as one redacted line. Each argument is redacted alone, then quoted (its
+    own single quotes become double, so the quoting cannot split a value) and redacted again, for a
+    secret that is an argument of its own (``--password VALUE``). An argument that is one assignment
+    to a secret name (``TOKEN=a b``, but not a shell's ``-c`` script) loses its whole value."""
+    from retro_mine import _clip, _is_secret_name, redact
+    words, size = [], 0
+    for before, arg in zip([""] + cmd, cmd):
+        name, eq, _ = arg.partition("=")
+        if eq and not re.fullmatch(r"-[a-z]*c", before) and not re.search(r"\s", name) and _is_secret_name(name):
+            arg = f"{name}=[REDACTED:secret]"
+        words.append(shlex.quote(" ".join(redact(arg).split()).replace("'", '"')))
+        size += len(words[-1]) + 1
+        if size > 16 * COMMAND_MAX:  # far past what is kept, and never inside an argument
+            break
+    return _clip(redact(" ".join(words)), COMMAND_MAX)
+
+
+def _append_log(path: str, start: str, label: str, cmd: list[str]) -> None:
+    """Append the job's line. The caller holds the lock, so nothing else writes the log."""
+    line = json.dumps({"start": start, "label": _label(label), "command": command_head(cmd)}) + "\n"
+    fd = _open(path)
+    with os.fdopen(fd, "r+b") as f:
+        os.fchmod(fd, 0o600)
+        size = f.seek(0, os.SEEK_END)
+        if size > LOG_MAX:
+            f.seek(size - LOG_MAX // 2)
+            f.readline()  # the rest of a line cut in two
+            newest = f.read()
+            f.seek(0)
+            f.truncate()
+            f.write(newest)
+        f.write(line.encode("utf-8"))
+
+
+def _show_log(path: str, label: str) -> int:
+    try:
+        with os.fdopen(_open(path, 0), "rb") as f:
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except FileNotFoundError:
+        return 0
+    except OSError as e:
+        _say(f"cannot read {path}: {e.strerror or e}.")
+        return CANNOT
+    want = _label(label)
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and (not want or entry.get("label") == want):
+            print(line)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Run a heavy job while holding a shared lock.")
     ap.add_argument("--lock", help="the lock file (default: ${XDG_CACHE_HOME:-~/.cache}/agent-loop/heavy.lock)")
     ap.add_argument("--wait", type=_wait, default=float(DEFAULT_WAIT),
                     help=f"seconds to wait for a busy lock before giving up with exit 75 (default {DEFAULT_WAIT})")
-    ap.add_argument("--label", default="", help="who is running, shown to anyone who finds the lock busy")
+    ap.add_argument("--label", default="", help="who is running, shown to anyone who finds the lock busy, and logged")
+    ap.add_argument("--show-log", action="store_true", help="print the job log (only --label's lines, if given); run nothing")
     ap.add_argument("command", nargs=argparse.REMAINDER, help="-- then the command and its arguments")
     args = ap.parse_args(argv)
     cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if args.show_log:
+        if cmd:
+            ap.error("--show-log runs no command")
+        return _show_log((args.lock or default_lock()) + ".log", args.label)
     if not cmd:
         ap.error("give the command after --")
 
@@ -142,6 +219,10 @@ def main(argv=None) -> int:
         _say(f"command not found or not executable: {cmd[0]} ({e.strerror or e}).")
         return NOT_FOUND
     try:
+        try:
+            _append_log(lock + ".log", stamp, args.label, cmd)
+        except Exception as e:  # the job is running: a log problem must never stop it
+            _say(f"this job is not logged: {getattr(e, 'strerror', None) or type(e).__name__}.")
         status = proc.wait()
     except KeyboardInterrupt:
         proc.terminate()

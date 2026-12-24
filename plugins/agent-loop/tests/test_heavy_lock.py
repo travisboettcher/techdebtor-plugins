@@ -5,11 +5,13 @@ Exit codes: the command's own; 75 the lock is busy and nothing ran; 74 cannot lo
 2 usage; 127 the command was not found.
 """
 
+import json
 import os
 import signal
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -201,3 +203,137 @@ def test_a_lock_directory_owned_by_someone_else_is_refused(tmp_path, monkeypatch
     monkeypatch.setattr(heavy_lock.os, "getuid", lambda: os.stat(d).st_uid + 1)
     with pytest.raises(OSError, match="not owned"):
         heavy_lock.lock_dir(d)
+
+
+# --- the job log: what ran under the lock, so a claimed run can be checked ---------
+
+def _log(lock):
+    return Path(str(lock) + ".log")
+
+
+def _entries(lock):
+    return [json.loads(line) for line in _log(lock).read_text().splitlines()]
+
+
+def test_each_job_appends_one_line_with_its_label_start_and_command(tmp_path):
+    lock = tmp_path / "heavy.lock"
+    before = datetime.now(timezone.utc).replace(microsecond=0)
+    assert _run(_lock(lock, "true", "suite one", label="fix-a-implementer")).returncode == 0
+    assert _run(_lock(lock, *_py("raise SystemExit(3)"), label="two\nlines")).returncode == 3
+    one, two = _entries(lock)
+    assert set(one) == {"start", "label", "command"}
+    assert one["label"] == "fix-a-implementer" and one["command"] == "true 'suite one'"
+    assert before <= datetime.fromisoformat(one["start"]) <= datetime.now(timezone.utc)
+    assert two["label"] == "two lines"
+    assert (_log(lock).stat().st_mode & 0o777) == 0o600
+
+
+def test_only_a_job_that_started_is_logged(tmp_path):
+    lock = tmp_path / "heavy.lock"
+    assert _run(_lock(lock, str(tmp_path / "no-such-command"))).returncode == 127
+    proc, _ = _holder(tmp_path, lock, 3)
+    try:
+        assert _run(_lock(lock, "true", wait=0, label="busy")).returncode == 75
+    finally:
+        proc.wait(timeout=30)
+    assert [e["label"] for e in _entries(lock)] == ["lead-a"]
+
+
+SECRET = "hunter2"
+
+
+@pytest.mark.parametrize("cmd", [
+    ["bash", "-c", f"API_KEY={SECRET} make test"],
+    ["bash", "-c", f"DB_PASSWORD='x {SECRET}' make test"],
+    ["bash", "-c", f"curl -H 'Authorization: Bearer {SECRET}' https://x.example && make"],
+    ["tool", "--password", SECRET],
+    ["tool", "--password", f"a {SECRET}"],
+    ["tool", "--password", f"a'b {SECRET}"],
+    ["tool", "--password", f'a"b {SECRET}'],
+    ["tool", "--token", f"a;b&{SECRET}"],
+    ["tool", "--token", f"a\n{SECRET}"],
+    ["env", f"MY_TOKEN=a {SECRET}", "make"],
+    ["env", f"MY_TOKEN=a'b {SECRET}", "make"],
+    ["mysql", "-p" + SECRET, "db"],
+    ["x" * 190, "--token", SECRET],
+])
+def test_secrets_never_reach_the_log(cmd):
+    import heavy_lock
+    out = heavy_lock.command_head(cmd)
+    assert SECRET not in out and "\n" not in out and len(out) <= 200
+    assert SECRET[:4] not in out
+
+
+def test_an_ordinary_command_is_logged_readably():
+    import heavy_lock
+    assert heavy_lock.command_head(["bash", "-c", "cd app && pytest -q"]) == "bash -c 'cd app && pytest -q'"
+    assert len(heavy_lock.command_head(["x"] * 5000)) == 200
+
+
+def test_a_huge_command_is_shortened_in_linear_time():
+    import heavy_lock
+    start = time.monotonic()
+    for arg in ("a" * 100_000, "a='" * 40_000, "'\"" * 50_000, "-p " * 40_000, "a.b-" * 30_000):
+        heavy_lock.command_head(["bash", "-c", arg])
+        heavy_lock.command_head(arg.split(" "))
+    assert time.monotonic() - start < 5
+
+
+def test_the_label_is_redacted_too(tmp_path):
+    lock = tmp_path / "heavy.lock"
+    _run(_lock(lock, "true", label=f"password={SECRET}"))
+    assert SECRET not in _log(lock).read_text()
+
+
+@pytest.mark.parametrize("kind", ["symlink", "directory"])
+def test_a_log_that_cannot_be_written_warns_and_the_job_still_runs(tmp_path, kind):
+    lock, target = tmp_path / "heavy.lock", tmp_path / "elsewhere"
+    target.write_text("keep\n")
+    _log(lock).symlink_to(target) if kind == "symlink" else _log(lock).mkdir()
+    out = _run(_lock(lock, *_py("print('ran'); raise SystemExit(4)")))
+    assert out.returncode == 4 and "ran" in out.stdout and "not logged" in out.stderr
+    assert target.read_text() == "keep\n"
+
+
+def test_the_log_stays_bounded_and_keeps_the_newest_lines(tmp_path):
+    import heavy_lock
+    lock = tmp_path / "heavy.lock"
+    old = json.dumps({"start": "2026-01-01T00:00:00+00:00", "label": "old", "command": "x" * 180}) + "\n"
+    _log(lock).write_text(old * (heavy_lock.LOG_MAX // len(old) + 10))
+    _run(_lock(lock, "true", label="new"))
+    entries = _entries(lock)
+    assert _log(lock).stat().st_size <= heavy_lock.LOG_MAX // 2 + 1000
+    assert entries[-1]["label"] == "new" and entries[0]["label"] == "old" and len(entries) > 100
+
+
+def test_show_log_prints_the_lines_of_one_label_and_runs_nothing(tmp_path):
+    lock = tmp_path / "heavy.lock"
+    show = [PY, str(SCRIPT), "--lock", str(lock), "--show-log"]
+    out = _run(show)
+    assert out.returncode == 0 and out.stdout == "" and not lock.exists()
+    for label in ("a-implementer", "b-implementer"):
+        _run(_lock(lock, "true", label=label))
+    assert len(_run(show).stdout.splitlines()) == 2
+    (line,) = _run(show + ["--label", "a-implementer"]).stdout.splitlines()
+    assert json.loads(line)["label"] == "a-implementer"
+    assert _run(show + ["--", "true"]).returncode == 2
+
+
+def test_the_default_log_is_beside_the_default_lock(tmp_path):
+    env = _env(XDG_CACHE_HOME=str(tmp_path))
+    _run([PY, str(SCRIPT), "--label", "x", "--", "true"], env=env)
+    assert (tmp_path / "agent-loop" / "heavy.lock.log").is_file()
+    assert '"x"' in _run([PY, str(SCRIPT), "--show-log"], env=env).stdout
+
+
+def test_the_lead_checks_the_implementers_heavy_commands_against_the_log():
+    plugin = SCRIPT.parent.parent
+    implementer = (plugin / "agents/implementer.md").read_text()
+    assert "Heavy commands:" in implementer and "label" in implementer and "no lock" in implementer
+    lead = (plugin / "skills/lead/SKILL.md").read_text()
+    build = lead.split("## 4. Build each unit", 1)[1].split("\n## ", 1)[0]
+    design = (plugin / "docs/DESIGN.md").read_text().split("### Heavy jobs", 1)[1].split("\n## ", 1)[0]
+    for text in (build, design):
+        assert "--show-log" in text and "`heavy-lock-bypassed`" in text and "`unverified-claim`" in text
+    assert "heavy.lock.log" in design
+    assert "| `heavy-lock-bypassed` |" in (plugin / "docs/categories.md").read_text()

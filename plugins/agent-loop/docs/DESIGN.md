@@ -98,6 +98,8 @@ Each lead builds a local stack of small branches: one per unit, one commit per b
 
 Heavy jobs are never run in parallel: not within a lead, not across leads, not across repositories (parallel heavy jobs have taken a network down). Every heavy job goes through `scripts/heavy_lock.py`, which holds one lock per user, `${XDG_CACHE_HOME:-~/.cache}/agent-loop/heavy.lock` (directory 0700, file 0600; a symlinked or foreign directory and a symlinked file are refused). The leads' baselines and gates, the implementer's full builds and suites, the heavy specialists, and the dispatcher's own reruns all use it, and so does a lead in a session of its own. The wrapper takes an exclusive `flock`, runs the command and passes its exit code through. The command inherits the lock, so killing the wrapper does not free it early, and the kernel frees it when the job dies, so a crashed run leaves no stale lock. A lock is the simplest thing that works: granting heavy-run slots through replies would cost a checkpoint per heavy job.
 
+**The job log.** Instructions alone did not keep every heavy job inside the lock, so its use can be checked. Each job that starts under the lock appends one JSON line to `heavy.lock.log`, beside the lock (0600): its start time, its label and the first 200 characters of its command, redacted as the miner redacts. The older half is dropped once the log passes 1 MB, and a log that cannot be written is a warning, never a reason not to run the job. The implementer lists each heavy command it ran with its label, and the lead compares that list with the log (`heavy_lock.py --label <label> --show-log`). A heavy command run without the lock is `heavy-lock-bypassed`; one claimed under a label with no line in the log is `unverified-claim`. The log shows only what used the lock, so a job that skipped it and was not reported stays unseen. A hook that blocks heavy commands outside the lock was rejected: it would also block the human's own.
+
 Timing: a tool call lasts the lock's wait plus the job. The wait defaults to 90 seconds (at most 3600), so a busy lock answers exit 75, having run nothing, well inside a foreground shell call's ten-minute limit; the caller does light work and tries again later, or reports BLOCKED if it stays busy. A job that may take more than a few minutes is started with the shell tool's `run_in_background` (no ten-minute limit) or an explicit long timeout, never left to a default foreground call that would kill it part-way.
 
 ## Where state lives
@@ -113,6 +115,7 @@ Nothing project-specific ever lives in the plugin.
 | Framework proposals | `<repo>/.claude/runs/framework-proposals.md` (a draft for the human to take upstream; never filed automatically) | same |
 | Delegated leads' worktrees | `<repo>/.claude/worktrees/agent-<id>` (made by Claude Code; kept while they hold branches, removed by the human) | - |
 | Heavy-job lock | - | `${XDG_CACHE_HOME:-~/.cache}/agent-loop/heavy.lock` (one per user, across repositories) |
+| Heavy-job log | - | `${XDG_CACHE_HOME:-~/.cache}/agent-loop/heavy.lock.log` (redacted; at most about 1 MB) |
 
 Run records are local evidence; projects decide whether to commit or gitignore `.claude/runs/` (the default `lead` setup suggests gitignoring it).
 
