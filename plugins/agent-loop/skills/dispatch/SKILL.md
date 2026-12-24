@@ -18,7 +18,7 @@ Streams: $ARGUMENTS
 ## 1. Streams
 
 1. Split the streams on `;` or new lines; a single path to a file means one stream per non-empty line of it. If there are none, ask the human for them and stop.
-2. Give each a short, unique kebab-case name. Note any round limit, branch budget or heavy-job budget the human set, and how many leads may be active at once (default 4; the rest wait for a free slot).
+2. Give each a short, unique kebab-case name. Note any round limit, branch budget, heavy-job budget or agent model the human set, and how many leads may be active at once (default 4; the rest wait for a free slot).
 3. Show the list and ask the human to confirm: each stream starts a background lead that runs many agents. Start nothing before they confirm.
 
 ## 2. Preflight
@@ -41,7 +41,7 @@ stream: <name>
 task: <the stream's task, exactly as the human gave it>
 stack_parent: origin/<default>
 heavy_lock_script: ${CLAUDE_PLUGIN_ROOT}/scripts/heavy_lock.py
-<round limit, branch budget or heavy-job budget, only those the human set>
+<round limit, branch budget, heavy-job budget or agent model, only those the human set>
 ```
 
 Keep a table: stream, agent id, worktree, last checkpoint, state. If the Agent tool refuses `run_in_background`, run the leads one at a time in the foreground and say so; if it refuses `isolation: "worktree"`, stop and tell the human to run `/agent-loop:lead` per stream (DESIGN.md, "Mechanism").

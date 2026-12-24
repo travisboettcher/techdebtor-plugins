@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: "Use this agent when the lead skill needs a planned unit implemented, or confirmed findings fixed."
-model: inherit
+model: sonnet
 color: green
 tools: ["Read", "Write", "Edit", "Glob", "Grep", "Bash"]
 ---

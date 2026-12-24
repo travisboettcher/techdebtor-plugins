@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 (2026-12-24)
+
+- Agents: every agent the lead starts now runs on Sonnet (`model: sonnet`) instead of the session's model; `lead-worker` still inherits it. Override it in the task text, or for all subagents with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
+- Run record and miner: a chosen specialist's optional `model`, and `by_model` in the miner's specialist report (runs, precision and miss rate per model), so a retro can tell whether a model finds less.
+- Lead: the plan cites the file that defines or consumes every value it fixes at an interface (an enum, a default, a name, a status code, a date format, a sort key); a value without a citation is listed as an assumption, and the test-writer checks it before writing a test on it.
+- Lead: it now starts the verification and review specialists itself, waits for every report and merges them (`skills/lead/references/specialists.md`). **Removed:** the `agent-loop:tester` and `agent-loop:reviewer` coordinator agents, which could return before their specialists had reported. `caught_by: tester` and `caught_by: reviewer` still name the pools, and `coordinator-no-report` keeps its name for a missing specialist report, now at stage `test` or `review`.
+- Specialists: a report is at most 80 lines, cutting evidence and never findings. Reviewers' briefs never hold the lead's opinion, another agent's report or an earlier round's findings.
+- Evals: `reviewer-selects-floor-specialists` is now `lead-selects-floor-specialists`.
+
 ## 0.4.0 (2026-12-07)
 
 - Lead and coordinators: a coordinator report with a specialist still running, or no per-criterion results, is not a report; the lead waits and asks again, and records the new `coordinator-no-report` finding. Coordinators wait for every specialist they start.

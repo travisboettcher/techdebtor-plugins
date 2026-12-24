@@ -14,7 +14,8 @@ plan:                         # the plan record from step 3 (or a path to it)
   approach: "..."
   alternative: "... rejected because ..."
   units: ["..."]
-  risks: ["..."]
+  interface_values: ["<value> (<path>:<line>)"]   # omit when the plan fixes none
+  risks: ["..."]              # with the uncited interface values, as assumptions
   out_of_scope: ["..."]
   branch_budget: 300
   test_plan:                  # each criterion, its test, its target level (step 3) and the unit that adds it
@@ -41,15 +42,17 @@ reviewed_diff: "sha256:..."   # the fingerprint taken when you briefed the last 
 baseline_failures:            # tests failing on the base before any change; [] when none
   - test: "path::test_name"
     signature: "ExceptionType: one redacted line"
-selection:                    # from each coordinator's report, per round
+selection:                    # what ran in each pool, per round
   - pool: tester              # tester | reviewer
     round: 1
     tags: [untrusted-input, regex]   # the report's effective tags
     chosen:                   # each with what selected it: baseline, verify-skills, escalation, or its tags
       - specialist: test-runner
         by: [baseline]
+        model: sonnet         # the `model` you passed, else the agent's own; the forced one when the environment forces it
       - specialist: fuzzer
         by: [regex]
+        model: sonnet
     not_run:                  # omit when none
       - specialist: mutation-tester
         reason: opt-in        # opt-in | budget
@@ -80,7 +83,7 @@ notes: "Optional free text."
 Rules for the record:
 - A finding is something that went wrong and was caught. Not a summary of the work. A clean run has `findings: []`.
 - Record every finding from every stage and round: test-writer and tester failures, confirmed review findings, problems the human pointed out, deviations you had to correct, and mistakes you made yourself (a wrong plan, a missing criterion, a bad brief, a missed preflight check). Do not soften or omit them.
-- `stage` is where the mistake was made, never who caught it; `caught_by` is who caught it. A defect in the change found by anyone is `stage: implement`. A missing or wrong criterion or verifier, a wrong plan, a missed preflight check or a bad brief is `stage: plan`. `stage: test-write` is a wrong test. `caught_by: self` only when the stage that made the mistake caught it later (you, for your own plan); a plan or contract gap an agent reports is `caught_by` that agent (`implementer`, `test-writer`), and an agent's mistake you catch (a deviation, a misreported result, a test that cannot fail) is `caught_by: lead`. A verify skill's failure is `caught_by: check`, a hook's block `caught_by: hook`, and a finding the dispatcher's own rerun reported in a `PREPUSH_FEEDBACK` reply `caught_by: dispatcher` (DESIGN.md says why). `stage: test` / `stage: review` only for mistakes the tester or reviewer pool made itself. Findings from the coordinators carry the `specialist` their report names; add `report_only: true` where the report marks it.
+- `stage` is where the mistake was made, never who caught it; `caught_by` is who caught it. A defect in the change found by anyone is `stage: implement`. A missing or wrong criterion or verifier, a wrong plan, a missed preflight check or a bad brief is `stage: plan`. `stage: test-write` is a wrong test. `caught_by: self` only when the stage that made the mistake caught it later (you, for your own plan); a plan or contract gap an agent reports is `caught_by` that agent (`implementer`, `test-writer`), and an agent's mistake you catch (a deviation, a misreported result, a test that cannot fail) is `caught_by: lead`. A verify skill's failure is `caught_by: check`, a hook's block `caught_by: hook`, and a finding the dispatcher's own rerun reported in a `PREPUSH_FEEDBACK` reply `caught_by: dispatcher` (DESIGN.md says why). `stage: test` / `stage: review` only for mistakes the tester or reviewer pool made itself. Findings from the specialists carry the `specialist` that reported them; add `report_only: true` where the report marks it.
 - `should_have_caught_at` goes on every finding that escaped the swarm (caught by the human, CI, a hook or the dispatcher, or in a later round) or that a test got past: the lowest level, `unit` to `system`, whose test would have caught it (DESIGN.md, "Test levels"). Leave it out when no test could have caught it (a process mistake).
 - `stages` lists every stage as it ran, and `reviewed_diff` is the fingerprint you took for the last review: `scripts/record_gate.py` checks both. Never add a stage that did not run or a fingerprint you did not take.
 - Reuse an existing category (the catalog and the others you listed in step 1) when one fits. Invent a new kebab-case category only when none does; name the kind of mistake, not the incident (`redaction-gap`, not a name for the one token that slipped through).

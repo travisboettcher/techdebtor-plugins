@@ -91,7 +91,7 @@ specialists:                  # pool: tester (verification) | reviewer (review);
     pool: reviewer
     weight: light
     categories: [doc-drift, contract-self-contradiction]
-tags:                         # when: what the lead tags; files: what the changed files show (coordinators and the lead add the tag); floor: never removable
+tags:                         # when: what the lead tags; files: what the changed files show (the lead adds the tag); floor: never removable
   untrusted-input:
     when: "Parses, decodes or acts on input from outside the trust boundary: requests, files, arguments, messages, environment."
     files: "Parsers, request or input handling, deserialisation, decoding of files or messages."

@@ -1,6 +1,6 @@
 # Verification specialists: shared rules and report
 
-Every verification specialist of `agent-loop` (started by the `agent-loop:tester` coordinator, or by the lead on the fast path) reads this file first. These rules bind it alongside its own Job section; its report uses the format below. The contract is `docs/DESIGN.md`, "Specialists".
+Every verification specialist of `agent-loop` (the lead starts each one) reads this file first. These rules bind it alongside its own Job section; its report uses the format below. The contract is `docs/DESIGN.md`, "Specialists".
 
 ## Rules
 
@@ -14,7 +14,7 @@ Every verification specialist of `agent-loop` (started by the `agent-loop:tester
 
 ## Report
 
-End with exactly this. Quote evidence trimmed to what matters.
+End with exactly this. Keep the report to at most 80 lines: the lead reads every report of the run. Cut evidence first (at most 10 lines per check, and passing checks need none); never drop a finding to fit, give it one line instead.
 
 ```
 ## Verification report
