@@ -4,6 +4,7 @@
 
 - Agents: every agent the lead starts now runs on Sonnet (`model: sonnet`) instead of the session's model; `lead-worker` still inherits it. Override it in the task text, or for all subagents with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
 - Run record and miner: a chosen specialist's optional `model`, and `by_model` in the miner's specialist report (runs, precision and miss rate per model), so a retro can tell whether a model finds less.
+- Lead: the plan cites the file that defines or consumes every value it fixes at an interface (an enum, a default, a name, a status code, a date format, a sort key); a value without a citation is listed as an assumption, and the test-writer checks it before writing a test on it.
 
 ## 0.4.0 (2026-12-07)
 

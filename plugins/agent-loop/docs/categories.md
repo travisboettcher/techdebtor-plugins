@@ -88,6 +88,6 @@ The levels (`unit`, `component`, `contract`, `integration`, `service`, `system`)
 
 | Category | What goes wrong | Usually made | Cheapest known rule |
 |---|---|---|---|
-| `interface-mismatch` | Two components disagree about an interface (a field, a format, an order, an error), so each passes its own tests and they fail together. | implement | A contract test between the components (the contract tester); the API reviewer and the system tester. |
+| `interface-mismatch` | Two components disagree about an interface (a field, a format, an order, an error), so each passes its own tests and they fail together. | implement | For a value a plan fixes (then `stage: plan`): cite the file where the other side defines it, or list it as an assumption the test-writer checks. Otherwise a contract test between the components (the contract tester); the API reviewer and the system tester. |
 | `breaking-change` | A public interface changed incompatibly without the version, deprecation or migration path its users need. | implement | The API reviewer, for any unit tagged `public-api` or `data-migration`. |
 | `spec-violation` | Output breaks its published spec or schema: null where the schema says non-nullable, a missing field, an undocumented status. | implement | Fuzzing against the spec (the API fuzzer); a schema check in the tests. |

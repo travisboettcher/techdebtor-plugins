@@ -236,3 +236,16 @@ def test_the_model_default_and_override_read_the_same_everywhere():
     assert "`model` parameter" in lead
     for path in ("docs/DESIGN.md", "skills/lead/references/run-record.md"):
         assert re.search(r"^        model: sonnet\b", (PLUGIN / path).read_text(), re.M), path
+
+
+def test_the_plan_cites_the_other_side_of_every_interface_value():
+    lead = (PLUGIN / "skills/lead/SKILL.md").read_text()
+    plan = lead.split("## 3. Plan", 1)[1].split("\n## ", 1)[0]
+    build = lead.split("## 4. Build each unit", 1)[1].split("\n## ", 1)[0]
+    design = (PLUGIN / "docs/DESIGN.md").read_text().split("**Plan record**", 1)[1].split("**Plan approval**", 1)[0]
+    for text in (plan, design):
+        for word in ("enum", "default", "status code", "date format", "cites the file", "assumption"):
+            assert word in text, word
+    assert "assumption" in build and "**Interface values" in agent("test-writer")[1]
+    assert "Assumptions checked:" in agent("test-writer")[1]
+    assert "interface_values" in (PLUGIN / "skills/lead/references/delegated.md").read_text()

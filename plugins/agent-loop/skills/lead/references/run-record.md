@@ -14,7 +14,8 @@ plan:                         # the plan record from step 3 (or a path to it)
   approach: "..."
   alternative: "... rejected because ..."
   units: ["..."]
-  risks: ["..."]
+  interface_values: ["<value> (<path>:<line>)"]   # omit when the plan fixes none
+  risks: ["..."]              # with the uncited interface values, as assumptions
   out_of_scope: ["..."]
   branch_budget: 300
   test_plan:                  # each criterion, its test, its target level (step 3) and the unit that adds it
