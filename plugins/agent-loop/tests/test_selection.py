@@ -69,7 +69,7 @@ def test_the_moved_standing_checks_keep_their_triggers():
 
 def test_guard_tags_have_a_floor_and_a_file_signal():
     # Safeguards that used to run unconditionally cannot be removed by a project's override,
-    # and the changed files alone add their tags (the lead and the coordinators check `files`).
+    # and the changed files alone add their tags (the lead checks `files`).
     t = default()["tags"]
     floors = {tag: row["floor"] for tag, row in t.items() if "floor" in row}
     assert floors == {"permissions": ["permissions-reviewer"], "regex": ["fuzzer"],
@@ -129,8 +129,8 @@ def test_shape_findings_are_report_only_and_suggested_levels_never_block():
     assert "report-only" in design and "never blocks" in design and "planned target level" in design
     strategist = (PLUGIN / "agents/test-strategist.md").read_text()
     assert "report_only: true" in strategist and "at `<base>`" in strategist and "enabled" in strategist
-    tester = (PLUGIN / "agents/tester.md").read_text()
-    assert "marks `report_only: true`" in tester
+    swarm = (PLUGIN / "skills/lead/references/specialists.md").read_text()
+    assert "marks `report_only: true`" in swarm
     rules = (PLUGIN / "docs/specialists/verification-rules.md").read_text()
     assert "report_only: true" in rules
 
@@ -161,8 +161,8 @@ def test_the_contract_tester_owns_stubs_at_every_level():
     assert "unverified-stub" in t["specialists"]["contract-tester"]["categories"]
     row = t["tags"]["test-stubs"]
     assert row["run"] == ["contract-tester"] and "WireMock" in row["files"] and "fake-server" in row["files"]
-    tester = (PLUGIN / "agents/tester.md").read_text()
-    assert "charged against" in tester and "`contract-tester`" in tester
+    swarm = (PLUGIN / "skills/lead/references/specialists.md").read_text()
+    assert "charged against" in swarm and "`contract-tester`" in swarm
     design = (PLUGIN / "docs/DESIGN.md").read_text()
     assert "charged against the budget" in design
 
@@ -594,11 +594,12 @@ def test_the_documented_run_record_example_carries_the_specialist_fields():
     assert review_failures(rec) == [] and approval_failures(rec, required=True, repo=None, base=None) == []
 
 
-def test_the_lead_tags_units_and_briefs_both_coordinators_with_the_table():
+def test_the_lead_tags_units_and_chooses_specialists_from_the_table():
     text = (PLUGIN / "skills/lead/SKILL.md").read_text()
+    swarm = (PLUGIN / "skills/lead/references/specialists.md").read_text()
+    assert "docs/selection.yml" in swarm and str(OVERRIDE_SELECTION) in swarm and "`floor`" in swarm
     assert "**Risk tags**" in text
     assert "${CLAUDE_PLUGIN_ROOT}/docs/selection.yml" in text and str(OVERRIDE_SELECTION) in text
-    assert "`agent-loop:tester` coordinator" in text and "`agent-loop:reviewer` coordinator" in text
     assert "`selection`" in text and "`specialist`" in text and "report_only" in text
 
 
@@ -623,7 +624,7 @@ def test_the_lead_has_a_fast_path_and_ignores_report_only_when_halting():
     fast = text.split("**Fast path.**", 1)[1].split("\n## ", 1)[0]
     assert "`agent-loop:test-runner`" in fast and "`agent-loop:correctness-reviewer`" in fast
     assert "verification-rules.md" in fast and "review-rules.md" in fast and "`files` signal" in fast
-    assert "When the review starts (coordinator or fast path)" in text
+    assert "When the review starts" in text
     assert "all blocking checks passing" in text and "blocking check BLOCKED" in text
 
 

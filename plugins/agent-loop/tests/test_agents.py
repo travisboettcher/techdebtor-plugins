@@ -12,7 +12,7 @@ PLUGIN = Path(__file__).resolve().parent.parent
 AGENTS = PLUGIN / "agents"
 TABLE = parse_yaml_lite(DEFAULT_SELECTION.read_text())
 SPECIALISTS = TABLE["specialists"]
-COORDINATORS = {"tester": "tester", "reviewer": "reviewer"}  # agent -> the pool it coordinates
+SWARM = (PLUGIN / "skills/lead/references/specialists.md").read_text()  # how the lead runs both pools
 WRITERS = {"implementer", "test-writer"}
 LEADS = {"lead-worker"}  # the lead in delegated mode (/agent-loop:dispatch starts it)
 
@@ -35,7 +35,7 @@ ALL = sorted(p.stem for p in AGENTS.glob("*.md"))
 
 
 def test_every_agent_is_accounted_for():
-    assert set(ALL) == set(SPECIALISTS) | set(COORDINATORS) | WRITERS | LEADS
+    assert set(ALL) == set(SPECIALISTS) | WRITERS | LEADS
 
 
 @pytest.mark.parametrize("name", ALL)
@@ -52,35 +52,53 @@ def test_agent_frontmatter(name):
 @pytest.mark.parametrize("name", ALL)
 def test_least_privilege_tools(name):
     tools = set(agent(name)[0]["tools"])
-    if name in COORDINATORS:
-        assert tools == {"Agent", "Read", "Glob", "Grep"}
-    elif name in WRITERS:
+    if name in WRITERS:
         assert tools == {"Read", "Glob", "Grep", "Write", "Edit", "Bash"}
     elif name in LEADS:
         # Agent to brief the loop's agents, Bash for git and tests, Write for the run record; no Edit.
         assert tools == {"Agent", "Read", "Glob", "Grep", "Write", "Bash"}
     else:
         # Specialists read and run; nothing but the implementer and test-writer writes the repo,
-        # and no specialist starts agents, so the tree stays two levels deep.
+        # and no specialist starts agents: the lead starts them all, and gets every report itself.
         assert tools <= {"Read", "Glob", "Grep", "Bash"}, (name, tools)
 
 
-@pytest.mark.parametrize("coordinator, pool", COORDINATORS.items())
-def test_coordinators_start_exactly_their_pool(coordinator, pool):
-    _, body = agent(coordinator)
-    named = set(re.findall(r"`agent-loop:([a-z-]+)`", body))
-    assert named == {n for n, s in SPECIALISTS.items() if s["pool"] == pool}
-    assert "in parallel" in body and "same defect" in body
+def test_the_lead_starts_the_specialists_itself():
+    # A coordinator between them could not wait for its specialists, so their reports got lost.
+    assert "tester" not in ALL and "reviewer" not in ALL
+    lead = (PLUGIN / "skills/lead/SKILL.md").read_text()
+    assert "${CLAUDE_SKILL_DIR}/references/specialists.md" in lead
+    for path in PLUGIN.rglob("*.md"):
+        if path.name != "CHANGELOG.md":
+            assert not re.search(r"agent-loop:(tester|reviewer)\b", path.read_text()), path
+    named = set(re.findall(r"`agent-loop:([a-z-]+)`", SWARM))
+    assert named <= set(SPECIALISTS)
+    assert "in parallel" in SWARM and "same defect" in SWARM and "run_in_background: false" in SWARM
+    assert "`coordinator-no-report`" in SWARM
 
 
-def test_the_tester_runs_heavy_specialists_one_at_a_time_within_the_budget():
-    _, body = agent("tester")
-    assert "one at a time, never two at once" in body
-    for word in ("heavy_runs", "heavy_minutes", "opt-in", "budget", "report_only", "blocking"):
-        assert word in body, word
+def test_the_lead_runs_heavy_specialists_one_at_a_time_within_the_budget():
+    assert "one at a time, never two at once" in SWARM
+    for word in ("heavy_runs", "heavy_minutes", "budget_max", "opt-in", "budget", "report-only", "blocking", "0 or less"):
+        assert word in SWARM, word
     light = {n for n, s in SPECIALISTS.items() if s["pool"] == "tester" and s["weight"] == "light"}
     assert light == {"check-runner", "contract-tester", "test-strategist"}
-    assert "Light ones (`check-runner`)" in body and "`contract-tester` and `test-strategist` once" in body
+    assert all(f"`{n}`" in SWARM for n in light)
+    assert "report-only only if every source was" in SWARM
+
+
+def test_reviewers_are_briefed_without_opinions_or_reports():
+    review = SWARM.split("## Run the review", 1)[1].split("\n## ", 1)[0]
+    for word in ("exactly", "never", "your opinion", "report", "earlier round"):
+        assert word in review, word
+    assert "escalat" in review.lower()
+
+
+def test_reports_have_a_length_limit():
+    for path in SHARED.values():
+        assert "at most 80 lines" in path.read_text(), path
+    assert "never drop a finding" in SHARED["tester"].read_text().lower()
+    assert "never drop a finding" in SHARED["reviewer"].read_text().lower()
 
 
 def test_review_specialists_are_all_light():
@@ -98,7 +116,7 @@ def test_specialists_point_to_their_pools_shared_rules(name):
     mine, other = SHARED[pool], SHARED["reviewer" if pool == "tester" else "tester"]
     assert str(mine.relative_to(PLUGIN)) in body and str(other.relative_to(PLUGIN)) not in body
     assert "## Rules\n" not in body and "## Report\n" not in body, "the shared file holds them"
-    assert f"agent-loop:{pool}" in body
+    assert "The lead " in body and "coordinator" not in body
 
 
 @pytest.mark.parametrize("pool", ["tester", "reviewer"])
@@ -114,23 +132,14 @@ def test_shared_rules_and_reports(pool):
     assert "Specialist: <your name>" in text
 
 
-@pytest.mark.parametrize("coordinator, pool", COORDINATORS.items())
-def test_coordinators_pass_the_shared_rules_on(coordinator, pool):
-    _, body = agent(coordinator)
-    assert str(SHARED[pool].relative_to(PLUGIN)) in body and "the shared rules path" in body
+@pytest.mark.parametrize("pool", ["tester", "reviewer"])
+def test_the_lead_passes_the_shared_rules_on(pool):
+    assert str(SHARED[pool].relative_to(PLUGIN)) in SWARM
 
 
 def test_the_correctness_reviewer_sweeps_for_security_and_escalates():
     _, body = agent("correctness-reviewer")
     assert "Security sweep" in body and "`security-reviewer` under Escalate" in body
-    _, coord = agent("reviewer")
-    assert "escalat" in coord
-
-
-def test_the_tester_never_starts_heavy_work_without_budget_and_blocking_wins():
-    _, body = agent("tester")
-    assert "0 or less" in body and "budget_max" in body
-    assert "report-only only if every source was" in body and "[report-only]" in body
 
 
 def test_the_moved_standing_checks_kept_their_text():
@@ -173,8 +182,9 @@ def test_every_agent_that_may_run_heavy_jobs_names_the_lock():
     heavy = {n for n, s in SPECIALISTS.items() if s["weight"] == "heavy"}
     for name in heavy:   # they follow the shared verification rules
         assert "docs/specialists/verification-rules.md" in agent(name)[1], name
-    for name in ("implementer", "tester", "lead-worker"):
+    for name in ("implementer", "lead-worker"):
         assert "heavy_lock.py" in agent(name)[1], name
+    assert "heavy_lock.py" in SWARM
     _, implementer = agent("implementer")
     assert "run_in_background" in implementer
     _, writer = agent("test-writer")

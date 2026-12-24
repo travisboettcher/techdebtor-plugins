@@ -1,6 +1,6 @@
 # Review specialists: shared rules and report
 
-Every review specialist of `agent-loop` (started by the `agent-loop:reviewer` coordinator, or by the lead on the fast path) reads this file first. These rules bind it alongside its own Focus section; its report uses the format below. The contract is `docs/DESIGN.md`, "Specialists".
+Every review specialist of `agent-loop` (the lead starts each one) reads this file first. These rules bind it alongside its own Focus section; its report uses the format below. The contract is `docs/DESIGN.md`, "Specialists".
 
 ## Rules
 
@@ -13,7 +13,7 @@ Every review specialist of `agent-loop` (started by the `agent-loop:reviewer` co
 
 ## Report
 
-End with exactly this. Each finding must be copyable into a run record.
+End with exactly this. Each finding must be copyable into a run record. Keep the report to at most 80 lines: the lead reads every report of the run. Cut evidence first (quoted code, then long failure scenarios); never drop a finding to fit, give it one line instead.
 
 ```
 ## Review report

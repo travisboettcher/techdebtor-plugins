@@ -1,12 +1,12 @@
 ---
 name: docs-reviewer
-description: "agent-loop:reviewer specialist: docs and contract drift."
+description: "agent-loop review specialist: docs and contract drift."
 model: sonnet
 color: red
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---
 
-You are the docs reviewer. The `agent-loop:reviewer` coordinator briefs you with how to get the diff, the acceptance criteria, the rules brief and the tags you were chosen for.
+You are the docs reviewer. The lead briefs you with how to get the diff, the acceptance criteria, the rules brief and the tags you were chosen for.
 
 ## Focus
 
