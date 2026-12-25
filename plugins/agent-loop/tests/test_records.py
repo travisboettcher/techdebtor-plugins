@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from conftest import assistant_text, human, write_jsonl
-from retro_mine import (YamlLiteError, category_counts, ledger_report, load_ledger, load_run_records,
+from retro_mine import (CATEGORY_ALIASES, YamlLiteError, category_counts, ledger_report, load_ledger, load_run_records,
                         parse_yaml_lite)
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=timezone.utc)
@@ -350,7 +350,130 @@ def test_same_name_different_content_is_kept(tmp_path):
     _write(root, "2026-11-21-a.yml", RECORD)
     _write(wt, "2026-11-21-a.yml", RECORD.replace("Free text, optional.", "different"))
     recs, _ = load_run_records(root)
-    assert len(recs) == 2
+    assert len(recs) == 1                      # the same run, edited in one copy
+
+    _write(wt, "2026-11-21-a.yml", RECORD.replace("task:", "task: Another run of", 1))
+    recs, _ = load_run_records(root)
+    assert len(recs) == 2                      # another task under the same file name
+
+
+COPY = """\
+schema: 1
+date: 2026-11-21
+task: "{task}"
+repo: demo
+outcome: completed
+findings:
+"""
+FINDING = "  - stage: implement\n    category: {cat}\n    severity: minor\n    caught_by: reviewer\n"
+
+
+def _copy(task="t", *cats):
+    return COPY.format(task=task) + "".join(FINDING.format(cat=c) for c in cats)
+
+
+def _two_worktrees(tmp_path):
+    root, wt = tmp_path / "repo", tmp_path / "wt"
+    root.mkdir()
+    _git("init", "-q", "-b", "main", cwd=root)
+    _git("commit", "-q", "--allow-empty", "-m", "init", cwd=root)
+    _git("worktree", "add", "-q", "-b", "side", str(wt), cwd=root)
+    return root, wt
+
+
+@pytest.mark.parametrize("fuller_in", ["root", "worktree"])
+def test_a_copied_record_counts_once_and_the_fuller_copy_is_kept(tmp_path, fuller_in):
+    root, wt = _two_worktrees(tmp_path)
+    full, short = _copy("t", "doc-drift", "logic-error"), _copy("t", "doc-drift")
+    _write(root, "2026-11-21-a.yml", full if fuller_in == "root" else short)
+    _write(wt, "2026-11-21-renamed.yml", short if fuller_in == "root" else full)
+    recs, errors = load_run_records(root)
+    assert errors == [] and len(recs) == 1
+    assert [f["category"] for f in recs[0]["findings"]] == ["doc-drift", "logic-error"]
+
+
+def test_two_runs_of_one_task_in_one_worktree_are_two_records(tmp_path):
+    root, wt = _two_worktrees(tmp_path)
+    for where in (root, wt):                   # both runs, and a copy of both
+        _write(where, "2026-11-21-a.yml", _copy("t", "doc-drift"))
+        _write(where, "2026-11-21-a-2.yml", _copy("t", "logic-error"))
+    recs, _ = load_run_records(root)
+    assert sorted(r["findings"][0]["category"] for r in recs) == ["doc-drift", "logic-error"]
+
+
+def test_records_without_a_task_are_only_merged_when_identical(tmp_path):
+    root, wt = _two_worktrees(tmp_path)
+    text = "schema: 1\ndate: 2026-11-21\nnotes: a\n"
+    _write(root, "2026-11-21-a.yml", text)
+    _write(wt, "2026-11-21-a.yml", text)
+    assert len(load_run_records(root)[0]) == 1
+    _write(wt, "2026-11-21-a.yml", text.replace("notes: a", "notes: b"))
+    assert len(load_run_records(root)[0]) == 2
+
+
+# --- earlier category names ---------------------------------------------------
+
+def test_earlier_names_count_under_the_catalog_name(tmp_path):
+    assert CATEGORY_ALIASES == {"reviewer-pool-incomplete": "coordinator-no-report",
+                                "heavy-job-outside-lock": "heavy-lock-bypassed", "wrong-test": "weak-test"}
+    _write(tmp_path, "2026-11-21-a.yml", _copy("t", "wrong-test", "weak-test", "heavy-job-outside-lock")
+           + "rejected:\n  - stage: review\n    category: wrong-test\n    reason: no\n")
+    recs, _ = load_run_records(tmp_path)
+    counts = category_counts(recs, datetime(2026, 11, 1, tzinfo=timezone.utc))
+    assert {c: v["count"] for c, v in counts.items()} == {"weak-test": 2, "heavy-lock-bypassed": 1}
+    assert recs[0]["findings"][0]["recorded_as"] == "wrong-test" and "recorded_as" not in recs[0]["findings"][1]
+    assert recs[0]["rejected"][0]["category"] == "weak-test"
+
+
+def test_a_ledger_rule_under_an_earlier_name_sees_both_names(tmp_path):
+    _write(tmp_path, "2026-11-21-a.yml", _copy("t", "wrong-test", "weak-test"))
+    p = tmp_path / "rules-ledger.yml"
+    p.write_text("schema: 1\nrules:\n  - id: wrong-test-1\n    category: wrong-test\n    rung: instruction\n    added: 2026-11-01\n")
+    (rule,) = ledger_report(load_ledger(p, "project"), load_run_records(tmp_path)[0], NOW)["rules"]
+    assert rule["id"] == "wrong-test-1" and rule["category"] == "weak-test" and rule["recorded_as"] == "wrong-test"
+    assert rule["occurrences_since"] == 2
+
+
+# --- a rule rewritten in place ------------------------------------------------
+
+def _rewritten_rule(tmp_path, extra):
+    for day in ("05", "10", "15"):
+        _write(tmp_path, f"2026-11-{day}-a.yml", _copy(day, "doc-drift").replace("2026-11-21", f"2026-11-{day}"))
+    p = tmp_path / "rules-ledger.yml"
+    p.write_text("schema: 1\nrules:\n  - id: doc-drift-1\n    category: doc-drift\n    rung: instruction\n"
+                 f"    added: 2026-11-01\n{extra}")
+    ledger = load_ledger(p, "project")
+    return ledger, ledger_report(ledger, load_run_records(tmp_path)[0], NOW)["rules"][0]
+
+
+@pytest.mark.parametrize("extra, since, count", [
+    ("", "2026-11-01", 3),
+    ("    rewritten: 2026-11-10\n", "2026-11-10", 1),        # strictly after the rewrite
+    ("    rewritten: 2026-10-01\n", "2026-11-01", 3),        # never before the rule was added
+])
+def test_a_rewritten_rule_is_judged_from_its_rewrite(tmp_path, extra, since, count):
+    _, rule = _rewritten_rule(tmp_path, extra)
+    assert str(rule["added"]) == "2026-11-01"
+    assert rule["counted_since"] == since
+    assert rule["occurrences_since"] == rule["escaped"] == rule["records_since_added"] == count
+    assert rule["days_since_added"] == (NOW.date() - datetime.fromisoformat(since).date()).days
+
+
+def test_an_impossible_rewritten_date_is_an_error(tmp_path):
+    _, rule = _rewritten_rule(tmp_path, "    rewritten: 2026-02-30\n")
+    assert "invalid date" in rule["error"] and rule["occurrences_since"] is None
+
+
+def test_the_transcript_window_reaches_back_to_the_rewrite_only(tmp_path):
+    from retro_mine import transcript_window
+    ledger, _ = _rewritten_rule(tmp_path, "    rewritten: 2026-11-10\n")
+    start, why = transcript_window(datetime(2026, 11, 18, tzinfo=timezone.utc), NOW, [ledger])
+    assert start.date().isoformat() == "2026-11-10" and "doc-drift-1" in why
+
+
+def test_the_docs_define_a_rewrite():
+    for path in ("docs/DESIGN.md", "skills/retro/SKILL.md"):
+        assert "`rewritten`" in (SCRIPT.parent.parent / path).read_text(), path
 
 
 def test_non_git_root_falls_back_to_root(tmp_path):

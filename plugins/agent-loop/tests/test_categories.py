@@ -109,3 +109,11 @@ def test_shipped_files_do_not_cite_issue_numbers(path):
 def test_test_level_categories_are_catalogued():
     assert {"wrong-test-level", "missing-contract-test", "missing-test-level", "inverted-pyramid",
             "unverified-stub"} <= set(catalog())
+
+
+def test_earlier_names_in_the_catalog_are_the_ones_the_miner_maps():
+    from retro_mine import CATEGORY_ALIASES
+    section = CATALOG.read_text().split("## Earlier names", 1)[1].split("\n## ", 1)[0]
+    shown = dict(re.findall(rf"^- `({NAME})`: now `({NAME})`", section, re.M))
+    assert shown == CATEGORY_ALIASES
+    assert set(shown.values()) <= set(catalog()) and not set(shown) & set(catalog())

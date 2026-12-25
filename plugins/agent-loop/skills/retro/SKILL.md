@@ -46,9 +46,9 @@ Arguments given: `$ARGUMENTS`
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/retro_mine.py" --root "<ROOT>" --since 30d --max-signals 200 > "<OUT>"
 ```
 
-Read `OUT`. Keys: `window` (the windows used, below), `transcripts` (scan stats), `signal_counts` and `signals` (type `correction` | `interrupt` | `user_denial` | `policy_denial` | `revert`, each with `session_id`, `timestamp`, `excerpt`, `preceding_action`, `cues`), `run_records` (records in the requested window plus `parse_errors`), `category_counts`, `specialists` and `test_levels` (below), and `ledgers.project` / `ledgers.user` (each rule with `superseded_by`, `occurrences_since`, split into `caught_by_rule` and `escaped`, `last_occurrence`, `records_since_added`, `days_since_added`, `last_verdict`, or an `error` if its `added` date is invalid). Also read the ledger files themselves and the existing rules they point at (`location`). Without run records (no `lead` plugin), work from signals alone.
+Read `OUT`. Keys: `window` (the windows used, below), `transcripts` (scan stats), `signal_counts` and `signals` (type `correction` | `interrupt` | `user_denial` | `policy_denial` | `revert`, each with `session_id`, `timestamp`, `excerpt`, `preceding_action`, `cues`; a `policy_denial`'s `excerpt` is the reason it was denied), `run_records` (records in the requested window plus `parse_errors`), `category_counts`, `specialists` and `test_levels` (below), and `ledgers.project` / `ledgers.user` (each rule with `superseded_by`, `counted_since`, `occurrences_since`, split into `caught_by_rule` and `escaped`, `last_occurrence`, `records_since_added`, `days_since_added`, `last_verdict`, or an `error` if its `added` date is invalid). Also read the ledger files themselves and the existing rules they point at (`location`). Without run records (no `lead` plugin), work from signals alone.
 
-Windows (`window`): the miner reads every run record in every worktree of the project whatever `--since` says, so each rule's `occurrences_since` already covers all records since its `added` date; only `category_counts` and `run_records.records` are limited to the requested window (`window.since`). Transcript signals reach further back: to the `added` date of the oldest ledger rule, at most 90 days (`window.transcripts_since`, with the reason in `window.transcripts_extended_for`). Signals older than `window.since` are there to verify ledger rules (step 2); do not count them toward new proposals (steps 3-4).
+Windows (`window`): the miner reads every run record in every worktree of the project whatever `--since` says, so each rule's `occurrences_since` already covers all records since its `added` date, or its `rewritten` date when that is later (`counted_since`); only `category_counts` and `run_records.records` are limited to the requested window (`window.since`). Transcript signals reach further back: to the `added` or `rewritten` date of the oldest ledger rule, at most 90 days (`window.transcripts_since`, with the reason in `window.transcripts_extended_for`). Signals older than `window.since` are there to verify ledger rules (step 2); do not count them toward new proposals (steps 3-4).
 
 `specialists` measures the verification and review specialists from every run record with a `selection`:
 
@@ -63,15 +63,17 @@ Windows (`window`): the miner reads every run record in every worktree of the pr
 - `by_level`, per level: the findings whose `should_have_caught_at` names it, how many `escaped` the swarm, in how many runs (`runs_escaped`), and their `categories`.
 - `invalid`: levels the miner did not recognise.
 
-Signals are heuristics. Discard false positives (a "no" that answered a question, a denial that was only caution) before counting.
+Signals are heuristics. Discard false positives (a "no" that answered a question, a denial that was only caution) before counting. For a `policy_denial`, judge by its reason: a stop that was right is a mistake the agent made, a false alarm is not.
+
+The miner already counts a run copied into a second worktree once, and an event repeated by a forked session once. It also counts a category's earlier names (the catalog's "Earlier names") under the current one, with the old name in `recorded_as`: use the current name in every proposal and ledger entry.
 
 ### 2. Verify every ledger rule
 
-For each rule in both ledgers, add to the run-record escapes (`escaped`) any signals that clearly belong to the rule's category and are dated after `added`; a signal is always an escape. `caught_by_rule` counts findings a `hook` or `check` rule caught itself, or a `selection` rule's added specialist reported (for a `change: drop` rule, the findings the swarm still caught): the rule fired, and those never make it `recurring`. For a rule added more than 90 days ago, signals only cover the last 90 days; say so when reporting it. A rule with an `error` is reported as unverifiable, with the error. Then:
+For each rule in both ledgers, add to the run-record escapes (`escaped`) any signals that clearly belong to the rule's category and are dated after `counted_since`; a signal is always an escape. `caught_by_rule` counts findings a `hook` or `check` rule caught itself, or a `selection` rule's added specialist reported (for a `change: drop` rule, the findings the swarm still caught): the rule fired, and those never make it `recurring`. For a rule added more than 90 days ago, signals only cover the last 90 days; say so when reporting it. A rule with an `error` is reported as unverifiable, with the error. Then:
 
 | Verdict | When | Action |
 |---|---|---|
-| `working` | nothing escaped since `added` (catches by the rule itself allowed) | keep; if it catches constantly, note that the instruction upstream may be unclear, but do not escalate |
+| `working` | nothing escaped since `counted_since` (catches by the rule itself allowed) | keep; if it catches constantly, note that the instruction upstream may be unclear, but do not escalate |
 | `recurring` | one or more escaped | propose the next rung up, or a rewrite if the rule is unclear or the agent could not have seen it; for a `check`, see DESIGN.md "Verify skills" (escalation) |
 | `superseded` | the rule has `superseded_by` (a higher-rung rule replaced it) | report it with its counts; never escalate it |
 | `dormant` | no occurrence, `days_since_added` >= 90, and no relevant work in 90 days (no record or signal touching what the rule guards) | propose retiring it |
@@ -107,6 +109,8 @@ The change goes in the project's `.claude/agent-loop/selection.yml` (create it a
 **Test levels.** A level where escapes repeat, `test_levels.by_level.<level>.runs_escaped` at least `retro.add_after_escapes`, is a candidate (ranked with the rest): propose tests at that level for the behaviour that escaped (rung `test`, in the project's framework), and, where the same kind of criterion keeps going without them, an instruction for the lead's test plan (for example: every interface a unit touches gets a `contract` criterion). If that level's specialist is opt-in and not enabled, enabling it is a selection change (above). When few criteria were `planned` at that level and `plans_by_reference` is 0, say so: the gap starts in the plans. With plans given by path, say their levels are unknown instead.
 
 Each new rule gets a ledger entry: `id` (`<category>-<n>`), `category`, `rung`, `scope`, `location` (for a `check`, the skill's `SKILL.md` path; for a `selection`, the override file), `specialist` (a `selection` rule only), `summary`, `added` (today), `baseline` (occurrences of the category in this window before the rule), `history: []`.
+
+A rule rewritten in place keeps its entry: leave `id`, `added` and `baseline`, append this retro's `history` entry, and set `rewritten` to today in the same commit as the new wording. The next retro then judges only the new wording. Set it only when what the rule asks for or when it applies changed, never to clear a `recurring` verdict.
 
 ### 5. Human gate
 

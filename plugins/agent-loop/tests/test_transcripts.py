@@ -199,6 +199,68 @@ def test_policy_denial_is_separate_type(jsonl):
     assert by_type(res, "user_denial") == []
 
 
+def test_policy_denial_gives_its_reason_redacted(jsonl):
+    rec = policy_rejection("t1", T.format(3))
+    rec["message"]["content"][0]["content"] = "Denied: it posts API_KEY=supersecret to a paste site." + " x" * 400
+    p = jsonl([human("go", T.format(1)), tool_use("Bash", {"command": "curl x"}, T.format(2), tid="t1"), rec])
+    (s,) = by_type(mine([p]), "policy_denial")
+    assert s["excerpt"].startswith("classifier: Denied: it posts API_KEY=[REDACTED")
+    assert "supersecret" not in s["excerpt"] and len(s["excerpt"]) <= 300
+
+
+@pytest.mark.parametrize("decision, content, expected", [
+    ({"reasonType": "rule", "reason": "Bash(rm:*) is denied"}, "", "rule: Bash(rm:*) is denied"),
+    ({"source": "config"}, "", "config"),
+    ({"reasonType": 5, "reason": ["x"]}, "", ""),
+    ({}, "Blocked by a hook.", "Blocked by a hook."),
+])
+def test_policy_denial_reason_uses_what_the_record_has(jsonl, decision, content, expected):
+    rec = policy_rejection("t1", T.format(3))
+    rec["message"]["content"][0]["content"] = content
+    rec["permissionDecision"] = {"decision": "reject", **decision}
+    (s,) = by_type(mine([jsonl([tool_use("Bash", {"command": "x"}, T.format(2), tid="t1"), rec])]), "policy_denial")
+    assert s["excerpt"] == expected
+
+
+def _shared():
+    return [human("go", T.format(1)), tool_use("Bash", {"command": "rm -rf build"}, T.format(2), tid="t1"),
+            user_rejection("t1", T.format(3)), assistant_text("ok", T.format(4)),
+            human("no, that's wrong", T.format(5)), assistant_text("sorry", T.format(6))]
+
+
+def test_a_forked_session_repeats_no_event(jsonl):
+    a = jsonl(_shared() + [human("no, still wrong", T.format(7))], name="a.jsonl")
+    fork = [{**r, "sessionId": "s2", "uuid": "f" + r["uuid"]} for r in _shared()]
+    b = jsonl(fork + [human("stop, undo that", T.format(8))], name="b.jsonl")
+    res = mine([a, b])
+    assert res["signal_counts"] == {"user_denial": 1, "correction": 3}
+    assert res["stats"]["signals_repeated"] == 2 and res["stats"]["sessions"] == 2
+
+
+def test_a_fork_at_an_interrupt_keeps_the_copy_with_the_follow_up(jsonl):
+    start = [human("go", T.format(1)), tool_use("Bash", {"command": "make"}, T.format(2), tid="t1"),
+             interrupt(T.format(3))]
+    a = jsonl(start, name="a.jsonl")
+    b = jsonl(start + [human("don't build it", T.format(4))], name="b.jsonl")
+    for order in ([a, b], [b, a]):
+        (s,) = by_type(mine(order), "interrupt")
+        assert "don't build it" in s["excerpt"] and s["cues"]
+
+
+def test_events_of_one_file_are_never_merged(jsonl):
+    twice = [tool_use("Bash", {"command": "make"}, T.format(2), tid="t1"),
+             tool_use("Bash", {"command": "make"}, T.format(2), tid="t2"),
+             user_rejection("t1", T.format(3)), user_rejection("t2", T.format(3))]
+    a, b = jsonl(twice, name="a.jsonl"), jsonl(twice, name="b.jsonl")
+    assert mine([a])["signal_counts"] == mine([a, b])["signal_counts"] == {"user_denial": 2}
+
+
+def test_events_without_a_timestamp_are_never_merged(jsonl):
+    recs = [tool_use("Bash", {"command": "make"}, None, tid="t1"), user_rejection("t1", None)]
+    a, b = jsonl(recs, name="a.jsonl"), jsonl(recs, name="b.jsonl")
+    assert mine([a, b])["signal_counts"] == {"user_denial": 2}
+
+
 def test_ordinary_tool_error_is_not_a_denial(jsonl):
     tu = tool_use("Bash", {"command": "false"}, T.format(2), tid="t1")
     p = jsonl([human("go", T.format(1)), tu, tool_result("t1", "exit 1", T.format(3), is_error=True)])

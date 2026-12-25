@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-12-25)
+
+- Miner: a run record copied into a second worktree (same date, task and repo) counts once, keeping the copy with the most findings; an event a forked session repeats counts once (`signals_repeated`); a `policy_denial` signal carries the reason for the denial.
+- Categories: `reviewer-pool-incomplete`, `heavy-job-outside-lock` and `wrong-test` are now earlier names of `coordinator-no-report`, `heavy-lock-bypassed` and `weak-test`. The miner counts findings and ledger rules under the current name.
+- Ledger: a rule rewritten in place gets `rewritten`, the day of the rewrite, and is judged only on what happens after it (`counted_since` in the miner's output), so old escapes no longer keep it `recurring`.
+
 ## 0.6.0 (2026-12-24)
 
 - Heavy-job lock: `heavy_lock.py` logs each job it starts (start time, label and the redacted start of the command) in `heavy.lock.log` beside the lock, and `--show-log` prints it. The implementer lists its heavy commands with their lock labels, and the lead compares the list with the log. New catalog category `heavy-lock-bypassed`, which replaces `heavy-job-outside-lock`.

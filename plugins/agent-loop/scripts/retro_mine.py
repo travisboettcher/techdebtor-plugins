@@ -590,7 +590,9 @@ class _FileMiner:
                 _, sep, feedback = content.partition("the user said:")
                 self._signal("user_denial", rec, feedback.strip() if sep else "", action)
             elif policy:
-                self._signal("policy_denial", rec, "", action)
+                kind = next((decision[k] for k in ("reasonType", "source") if isinstance(decision.get(k), str)), "")
+                why = content.strip() or decision.get("reason")
+                self._signal("policy_denial", rec, ": ".join(x for x in (kind, why) if x and isinstance(x, str)), action)
 
     def on_assistant(self, line):
         self.acted = True
@@ -678,9 +680,38 @@ class _FileMiner:
         return self.session
 
 
+def _merge_repeats(files: list[list[dict]]) -> tuple[list[dict], int]:
+    """The signals of every file, each event once. A forked session's file repeats the history it
+    shares with the first, under its own session id but with the original timestamps, so a signal of the same
+    type, timestamp and action in another file is the same event. Within one file nothing is merged.
+    An interrupt whose follow-up is only in one copy keeps that follow-up. Returns the signals and
+    how many repeats were dropped."""
+    kept: list[dict] = []
+    known: dict[tuple, list[dict]] = {}
+    repeated = 0
+    for signals in files:
+        nth = Counter()
+        for s in signals:
+            if not isinstance(s["timestamp"], str) or not s["timestamp"]:
+                kept.append(s)
+                continue
+            key = (s["type"], s["timestamp"], s["preceding_action"])
+            same = known.setdefault(key, [])
+            if nth[key] < len(same):
+                first = same[nth[key]]
+                repeated += 1
+                if s["excerpt"] and not first["excerpt"]:
+                    first.update(excerpt=s["excerpt"], cues=s["cues"])
+            else:
+                same.append(s)
+                kept.append(s)
+            nth[key] += 1
+    return kept, repeated
+
+
 def mine_transcripts(paths, since: datetime, max_signals: int = 500) -> dict:
     stats = Counter()
-    signals: list[dict] = []
+    files: list[list[dict]] = []
     sessions = set()
     since_ts = since.timestamp()
     for p in paths:
@@ -696,20 +727,23 @@ def mine_transcripts(paths, since: datetime, max_signals: int = 500) -> dict:
         stats["files_scanned"] += 1
         stats["bytes"] += st.st_size
         subagent = "subagents" in path.parts
+        files.append([])
         try:
-            session = _FileMiner(path, since, subagent, stats, signals.append).run()
+            session = _FileMiner(path, since, subagent, stats, files[-1].append).run()
         except OSError:
             stats["files_unreadable"] += 1
             continue
         if not subagent:
             sessions.add(session or path.stem)
+    signals, stats["signals_repeated"] = _merge_repeats(files)
     counts = Counter(s["type"] for s in signals)
     signals.sort(key=lambda s: s.get("timestamp") or "")
     truncated = len(signals) > max_signals
     if truncated:
         signals = signals[-max_signals:]
     out_stats = {k: stats.get(k, 0) for k in (
-        "files_scanned", "files_skipped_old", "files_missing", "files_unreadable", "bytes", "lines", "parsed_lines", "malformed_lines")}
+        "files_scanned", "files_skipped_old", "files_missing", "files_unreadable", "bytes", "lines", "parsed_lines", "malformed_lines",
+        "signals_repeated")}
     out_stats["sessions"] = len(sessions)
     out_stats["signals_truncated"] = truncated
     return {"stats": out_stats, "signal_counts": dict(counts), "signals": signals}
@@ -999,14 +1033,40 @@ def worktree_roots(root) -> list[Path]:
     return roots
 
 
+# Earlier names of catalog categories (docs/categories.md, "Earlier names"): counted under the new one.
+CATEGORY_ALIASES = {
+    "reviewer-pool-incomplete": "coordinator-no-report",
+    "heavy-job-outside-lock": "heavy-lock-bypassed",
+    "wrong-test": "weak-test",
+}
+
+
+def _current_category(entry: dict) -> dict:
+    """The finding, rejected entry or rule under its category's catalog name (the old one in ``recorded_as``)."""
+    old = entry.get("category")
+    if isinstance(old, str) and old in CATEGORY_ALIASES:
+        return {**entry, "category": CATEGORY_ALIASES[old], "recorded_as": old}
+    return entry
+
+
+def _run_key(rec: dict) -> tuple | None:
+    """What makes two records in different worktrees the same run; None when the record names no task."""
+    task, day = rec.get("task"), rec.get("date")
+    return (day, task, str(rec.get("repo"))) if isinstance(task, str) and task and day else None
+
+
 def load_run_records(root) -> tuple[list[dict], list[dict]]:
-    """Every ``.claude/runs/*.yml`` in every worktree of the project. A file
-    with the same name and content in several worktrees is read once."""
+    """Every ``.claude/runs/*.yml`` in every worktree of the project, each run once. A file with the
+    same name and content in several worktrees is one record. So are records of the same date, task
+    and repo in different worktrees, even if one copy was edited since: the copy with the most
+    findings is kept, the first one read on a tie. Two such records in one worktree are two runs."""
     records, errors = [], []
-    seen: set[tuple[str, str]] = set()
+    seen: dict[tuple[str, str], int | None] = {}  # file name and content -> its index in records
+    runs_of: dict[tuple, list[int]] = {}           # _run_key -> indexes in records
     root = Path(root)
     for wt in worktree_roots(root):
         runs = wt / ".claude" / "runs"
+        mine: set[int] = set()  # the records this worktree already accounts for
         if not runs.is_dir():
             continue
         for p in sorted(list(runs.glob("*.yml")) + list(runs.glob("*.yaml"))):
@@ -1018,8 +1078,9 @@ def load_run_records(root) -> tuple[list[dict], list[dict]]:
                 errors.append({"file": rel, **where, "error": redact(str(e)), "raw": ""})
                 continue
             if (p.name, text) in seen:
+                mine.add(seen[p.name, text])
                 continue
-            seen.add((p.name, text))
+            seen[p.name, text] = None
             try:
                 rec = parse_yaml_lite(text)
                 if not isinstance(rec, dict):
@@ -1029,9 +1090,24 @@ def load_run_records(root) -> tuple[list[dict], list[dict]]:
             except Exception as e:  # YamlLiteError, an impossible date, anything odd: never fatal
                 errors.append({"file": rel, **where, "error": redact(str(e)), "raw": redact(text)[:4000]})
                 continue
+            for part in ("findings", "rejected"):
+                if isinstance(rec.get(part), list):
+                    rec[part] = [_current_category(x) if isinstance(x, dict) else x for x in rec[part]]
             rec["_file"] = rel
             rec.update(where)
-            records.append(rec)
+            key = _run_key(rec)
+            same = [i for i in runs_of.get(key, []) if i not in mine] if key else []
+            if same:  # another worktree's copy of this run: the same file name first
+                i = next((i for i in same if Path(records[i]["_file"]).name == p.name), same[0])
+                if len(_findings(rec)) > len(_findings(records[i])):
+                    records[i] = rec
+            else:
+                i = len(records)
+                records.append(rec)
+                if key:
+                    runs_of.setdefault(key, []).append(i)
+            mine.add(i)
+            seen[p.name, text] = i
     return records, errors
 
 
@@ -1072,7 +1148,7 @@ def load_ledger(path, scope: str) -> dict | None:
         doc = parse_yaml_lite(text) or {}
         rules = doc.get("rules") if isinstance(doc, dict) else None
         rules = [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
-        return {"path": str(path), "scope": scope, "rules": _redact_tree(rules)}
+        return {"path": str(path), "scope": scope, "rules": [_current_category(r) for r in _redact_tree(rules)]}
     except (YamlLiteError, RecursionError) as e:
         return {"path": str(path), "scope": scope, "rules": [], "error": redact(str(e)), "raw": redact(text)[:8000]}
 
@@ -1083,16 +1159,23 @@ def load_ledger(path, scope: str) -> dict | None:
 SELF_CATCHING_RUNGS = ("hook", "check")
 
 
+def _counted_since(rule: dict) -> str | None:
+    """The date a rule's occurrences count from: the later of ``added`` and ``rewritten``, since what
+    escaped the old wording says nothing about the new one. ValueError for an impossible date."""
+    dates = [d for d in (_iso_date(rule.get("added")), _iso_date(rule.get("rewritten"))) if d]
+    return max(dates) if dates else None
+
+
 def ledger_report(ledger: dict | None, records, now: datetime) -> dict | None:
     if ledger is None:
         return None
     rules = []
     for r in ledger["rules"]:
         try:
-            added = _iso_date(r.get("added"))
+            added = _counted_since(r)
         except ValueError as e:
             rules.append({**r, "superseded_by": r.get("superseded_by"), "error": str(e),
-                          "occurrences_since": None, "caught_by_rule": None,
+                          "counted_since": None, "occurrences_since": None, "caught_by_rule": None,
                           "escaped": None, "last_occurrence": None,
                           "records_since_added": None, "days_since_added": None, "last_verdict": None})
             continue
@@ -1123,6 +1206,7 @@ def ledger_report(ledger: dict | None, records, now: datetime) -> dict | None:
         rules.append({
             **r,
             "superseded_by": r.get("superseded_by"),  # a higher-rung rule replaced it: never escalated again
+            "counted_since": added,
             "occurrences_since": occ,
             "caught_by_rule": caught,
             "escaped": occ - caught,
@@ -1439,14 +1523,14 @@ TRANSCRIPT_LOOKBACK_MAX = timedelta(days=90)
 
 def transcript_window(since: datetime, now: datetime, ledgers) -> tuple[datetime, str | None]:
     """The window for transcript signals: ``since``, extended back to the
-    ``added`` date of the oldest rule in ``ledgers`` (so every rule can be
+    ``added`` (or ``rewritten``) date of the oldest rule in ``ledgers`` (so every rule can be
     verified against signals since it was added), but never further back than
     90 days before ``now``. Returns the start and, if extended, which rule."""
     oldest = None
     for ledger in ledgers:
         for r in (ledger or {}).get("rules", []):
             try:
-                added = _iso_date(r.get("added"))
+                added = _counted_since(r)
             except ValueError:
                 continue
             if added and (oldest is None or added < oldest[0]):
@@ -1457,7 +1541,7 @@ def transcript_window(since: datetime, now: datetime, ledgers) -> tuple[datetime
     if start >= since:
         return since, None
     capped = " (capped at 90 days)" if start == now - TRANSCRIPT_LOOKBACK_MAX else ""
-    return start, f"ledger rule {oldest[1]} added {oldest[0]}{capped}"
+    return start, f"ledger rule {oldest[1]} added or rewritten {oldest[0]}{capped}"
 
 
 # ---------------------------------------------------------------------------

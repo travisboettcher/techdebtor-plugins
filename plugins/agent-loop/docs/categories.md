@@ -41,7 +41,7 @@ Each entry: the category, what goes wrong, the `stage` where it is usually made 
 | Category | What goes wrong | Usually made | Cheapest known rule |
 |---|---|---|---|
 | `shell-portability` | A multi-step command depends on the interactive shell (word splitting, globbing, builtins) and does something else there, such as running a whole suite. | implement | Run multi-step scripts with `bash -c`, or as a file with a shebang (every verification specialist's run hygiene). |
-| `heavy-lock-bypassed` | A heavy job (a full suite, a build, a generator, a type check of the whole project) ran outside the heavy-job lock. Some earlier records call it `heavy-job-outside-lock`; use this name. | implement | The implementer lists each heavy command with its lock label, and the lead compares the list with the lock's log (`heavy_lock.py --show-log`). |
+| `heavy-lock-bypassed` | A heavy job (a full suite, a build, a generator, a type check of the whole project) ran outside the heavy-job lock. | implement | The implementer lists each heavy command with its lock label, and the lead compares the list with the lock's log (`heavy_lock.py --show-log`). |
 | `leftover-resources` | An aborted or finished heavy run left containers, worktrees, temporary databases or processes behind. | test | After any aborted heavy run, remove what it started and check that nothing is left (every verification specialist's run hygiene). |
 
 ## Security
@@ -92,3 +92,11 @@ The levels (`unit`, `component`, `contract`, `integration`, `service`, `system`)
 | `interface-mismatch` | Two components disagree about an interface (a field, a format, an order, an error), so each passes its own tests and they fail together. | implement | For a value a plan fixes (then `stage: plan`): cite the file where the other side defines it, or list it as an assumption the test-writer checks. Otherwise a contract test between the components (the contract tester); the API reviewer and the system tester. |
 | `breaking-change` | A public interface changed incompatibly without the version, deprecation or migration path its users need. | implement | The API reviewer, for any unit tagged `public-api` or `data-migration`. |
 | `spec-violation` | Output breaks its published spec or schema: null where the schema says non-nullable, a missing field, an undocumented status. | implement | Fuzzing against the spec (the API fuzzer); a schema check in the tests. |
+
+## Earlier names
+
+Names some run records and ledgers used for a category above. Never write them again. The miner counts each under the current name and keeps the old one in `recorded_as`.
+
+- `reviewer-pool-incomplete`: now `coordinator-no-report`.
+- `heavy-job-outside-lock`: now `heavy-lock-bypassed`.
+- `wrong-test`: now `weak-test`.
