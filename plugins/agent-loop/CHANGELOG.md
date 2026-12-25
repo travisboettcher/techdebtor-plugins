@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 (2026-12-24)
+
+- Heavy-job lock: `heavy_lock.py` logs each job it starts (start time, label and the redacted start of the command) in `heavy.lock.log` beside the lock, and `--show-log` prints it. The implementer lists its heavy commands with their lock labels, and the lead compares the list with the log. New catalog category `heavy-lock-bypassed`, which replaces `heavy-job-outside-lock`.
+
 ## 0.5.0 (2026-12-24)
 
 - Agents: every agent the lead starts now runs on Sonnet (`model: sonnet`) instead of the session's model; `lead-worker` still inherits it. Override it in the task text, or for all subagents with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.

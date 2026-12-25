@@ -112,7 +112,7 @@ Each criterion in the plan gets a target level, and the test-writer writes at it
 - git 2.38 or later: a lead folds a later fix into its unit's commit with `git rebase --update-refs`.
 - Worktrees appear under `.claude/worktrees/`; you may want that in `.gitignore`.
 
-**How it runs.** Each lead is the `agent-loop:lead-worker` agent: the lead skill in delegated mode, started in its own worktree. It builds a local stack: one small branch per unit, one commit per branch, each on the one below, starting from `origin/<default>`. Heavy jobs (full suites, builds, mutation testing) never run in parallel, across leads and repositories too: every one goes through one lock per user, `${XDG_CACHE_HOME:-~/.cache}/agent-loop/heavy.lock` (`scripts/heavy_lock.py`); a lead in your own session uses it as well. A lead never asks you anything directly. It ends each turn with a checkpoint; the dispatcher relays it to you and resumes the lead with your answer:
+**How it runs.** Each lead is the `agent-loop:lead-worker` agent: the lead skill in delegated mode, started in its own worktree. It builds a local stack: one small branch per unit, one commit per branch, each on the one below, starting from `origin/<default>`. Heavy jobs (full suites, builds, mutation testing) never run in parallel, across leads and repositories too: every one goes through one lock per user, `${XDG_CACHE_HOME:-~/.cache}/agent-loop/heavy.lock` (`scripts/heavy_lock.py`); a lead in your own session uses it as well. The lock logs each job it runs (start, label and the redacted start of the command) in `heavy.lock.log` beside it, and the lead checks the implementer's report against that log. A lead never asks you anything directly. It ends each turn with a checkpoint; the dispatcher relays it to you and resumes the lead with your answer:
 
 | Checkpoint | Your answer |
 |---|---|
@@ -228,6 +228,7 @@ Transcripts contain secrets and private details, so the miner treats them as hos
 - Everything that leaves it is redacted first: API keys and tokens (GitHub, GitLab, npm, PyPI, Hugging Face, OpenAI/Anthropic-style `sk-`, Slack, AWS), JWTs, long hex and base64 runs, `Authorization` / `Bearer` headers, credentials in URLs and on command lines (`curl -u user:pass`, `--password VALUE`, `mysql -pVALUE`), `SOMETHING_KEY|TOKEN|SECRET|PASSWORD=value`, private key blocks, emails, IPv4 addresses, and the user name in home-directory paths, including when glued to an identifier (`host_10.0.0.5`). When in doubt it redacts.
 - Excerpts are short (300 characters for your message, 200 for the agent action before it).
 - The skill never reads transcripts directly and never copies raw transcript text into a proposal, commit, ledger or record: evidence is paraphrased or taken from the miner's redacted output.
+- The heavy-job lock's log holds the first 200 characters of each command, redacted the same way, in a file only you can read.
 - Nothing is sent anywhere. The plugin makes no network calls.
 
 ## Evals
